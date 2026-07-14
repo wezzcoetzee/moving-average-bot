@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Bot {
+  id           String    @id @default(cuid())
+  name         String    @db.VarChar(100)
+  encryptedKey String    @map("encrypted_key") @db.Text
+  isEnabled    Boolean   @default(false) @map("is_enabled")
+  maxLeverage  Float     @default(5) @map("max_leverage")
+  lastRunAt    DateTime? @map("last_run_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  discordWebhookUrl   String?  @map("discord_webhook_url") @db.Text
+  discordNotifyOnRun  Boolean  @default(true) @map("discord_notify_on_run")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  currencies      Currency[]
+  walletSnapshots WalletSnapshot[]
+
+  @@map("bots")
+}
+
+model GlobalSettings {
+  id                  String   @id @default(cuid())
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("global_settings")
+}
+
+model Currency {
+  id               String   @id @default(cuid()) @map("id")
+  botId            String   @map("bot_id")
+  bot              Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  symbol           String   @map("symbol") @db.VarChar(10)
+  name             String   @map("name") @db.VarChar(50)
+  strategy         Strategy @default(SINGLE_SMA) @map("strategy")
+  strategyConfig   Json     @map("strategy_config")
+  longLeverage     Float    @default(1) @map("long_leverage")
+  shortLeverage    Float    @default(1) @map("short_leverage")
+  marginAllocation Float    @default(100) @map("margin_allocation")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  atrTrailingEnabled Boolean @default(false) @map("atr_trailing_enabled")
+  atrPeriod          Int?    @map("atr_period")
+  atrMultiplier      Float?  @map("atr_multiplier")
+  atrClosePercent    Float?  @map("atr_close_percent")
+
+  trades            Trade[]
+  positionSnapshots PositionSnapshot[]
+
+  @@unique([botId, symbol])
+  @@index([botId])
+  @@index([isActive])
+  @@index([symbol])
+  @@map("currencies")
+}
+
+model Trade {
+  id                String       @id @default(cuid()) @map("id")
+  currencyId        String       @map("currency_id")
+  currency          Currency     @relation(fields: [currencyId], references: [id], onDelete: Cascade)
+  type              PositionType @map("type")
+  status            TradeStatus  @default(OPEN) @map("status")
+  entryPrice        Float        @map("entry_price")
+  exitPrice         Float?       @map("exit_price")
+  movingAverageData Json         @map("moving_average_data")
+  leverage          Float        @default(1)
+  profitPercent     Float?       @map("profit_percent")
+  profitUsd         Float?       @map("profit_usd")
+  walletBalance     Float        @map("wallet_balance")
+  closingBalance    Float?       @map("closing_balance")
+  quantity          Float        @map("quantity")
+  remainingQuantity Float?       @map("remaining_quantity")
+  openedAt          DateTime     @default(now()) @map("opened_at")
+  closedAt          DateTime?    @map("closed_at")
+  hyperliquidTxId   String?
+
+  extremePrice     Float?  @map("extreme_price")
+  atrStopPrice     Float?  @map("atr_stop_price")
+  atrStopOrderId   String? @map("atr_stop_order_id")
+  atrStopTriggered Boolean @default(false) @map("atr_stop_triggered")
+
+  partialCloses PartialClose[]
+
+  @@index([currencyId])
+  @@index([status, currencyId])
+  @@index([openedAt])
+  @@map("trades")
+}
+
+model PartialClose {
+  id            String   @id @default(cuid()) @map("id")
+  tradeId       String   @map("trade_id")
+  trade         Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  quantity      Float    @map("quantity")
+  exitPrice     Float    @map("exit_price")
+  profitPercent Float?   @map("profit_percent")
+  profitUsd     Float?   @map("profit_usd")
+  closedAt      DateTime @default(now()) @map("closed_at")
+  isAtrStop     Boolean  @default(false) @map("is_atr_stop")
+
+  @@index([tradeId])
+  @@map("partial_closes")
+}
+
+model WalletSnapshot {
+  id        String   @id @default(cuid()) @map("id")
+  botId     String   @map("bot_id")
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  balance   Float    @map("balance")
+  timestamp DateTime @default(now()) @map("timestamp")
+
+  @@index([botId, timestamp])
+  @@index([timestamp])
+  @@map("wallet_snapshots")
+}
+
+model PositionSnapshot {
+  id               String        @id @default(cuid()) @map("id")
+  currencyId       String        @map("currency_id")
+  currency         Currency      @relation(fields: [currencyId], references: [id], onDelete: Cascade)
+  positionType     PositionType? @map("position_type")
+  currentPrice     Float         @map("current_price")
+  entryPrice       Float?        @map("entry_price")
+  movingAverageData Json          @map("moving_average_data")
+  unrealizedPnlUsd  Float         @default(0) @map("unrealized_pnl_usd")
+  unrealizedPnlPct Float         @default(0) @map("unrealized_pnl_pct")
+  cumulativePnlUsd Float         @default(0) @map("cumulative_pnl_usd")
+  cumulativePnlPct Float         @default(0) @map("cumulative_pnl_pct")
+  walletBalance    Float         @map("wallet_balance")
+  positionSize     Float         @default(0) @map("position_size")
+  positionValue    Float         @default(0) @map("position_value")
+  timestamp        DateTime      @default(now()) @map("timestamp")
+
+  @@index([currencyId])
+  @@index([timestamp])
+  @@map("position_snapshots")
+}
+
+enum Strategy {
+  SINGLE_SMA
+  SMA_CROSSOVER
+}
+
+enum PositionType {
+  LONG
+  SHORT
+}
+
+enum TradeStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}

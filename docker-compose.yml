@@ -1,0 +1,91 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: moving-average-bot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: moving_average_bot
+      POSTGRES_PASSWORD: moving_average_bot
+      POSTGRES_DB: moving_average_bot
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moving_average_bot -d moving_average_bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: oven/bun:1
+    container_name: moving-average-bot-app
+    working_dir: /app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://moving_average_bot:moving_average_bot@db:5432/moving_average_bot
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY (64-char hex) in .env - see .env.example}
+      HYPERLIQUID_TESTNET: "true"
+      NEXT_PUBLIC_HYPERLIQUID_TESTNET: "true"
+      API_URL: http://app:3002
+      CRON_SECRET: ${CRON_SECRET:-local-cron-secret}
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+      ENABLE_LOGS: ${ENABLE_LOGS:-true}
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: ${NODE_OPTIONS:-}
+    ports:
+      - "3002:3002"
+      - "9229:9229"
+    volumes:
+      - .:/app
+      - bun_cache:/root/.bun/install/cache
+      - node_modules:/app/node_modules
+      - next_cache:/app/.next
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "bun install --frozen-lockfile &&
+      bunx prisma generate &&
+      bunx prisma db push &&
+      bun run dev --hostname 0.0.0.0 --port 3002"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bun -e \"fetch('http://localhost:3002/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  cron:
+    image: oven/bun:1
+    container_name: moving-average-bot-cron
+    working_dir: /app
+    profiles:
+      - cron
+    restart: unless-stopped
+    environment:
+      API_URL: http://app:3002
+      CRON_SECRET: ${CRON_SECRET:-local-cron-secret}
+      CRON_EXPRESSION: ${CRON_EXPRESSION:-0 0 * * *}
+      CRON_ALERT_WEBHOOK_URL: ${CRON_ALERT_WEBHOOK_URL:-}
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - .:/app
+      - bun_cache:/root/.bun/install/cache
+      - node_modules:/app/node_modules
+    depends_on:
+      app:
+        condition: service_healthy
+    command: >
+      sh -c "bun install --frozen-lockfile &&
+      bun run cron"
+
+volumes:
+  postgres_data:
+  bun_cache:
+  node_modules:
+  next_cache:
