@@ -9,7 +9,8 @@ const {
   mockCheckStopOrderFilled,
   mockGetPosition,
   mockGetCurrentPrice,
-  mockPrisma,
+  mockDb,
+  mockTradeFirst,
 } = vi.hoisted(() => {
   const mockGetDailyCandles = vi.fn();
   const mockCalculateATR = vi.fn();
@@ -20,21 +21,32 @@ const {
   const mockGetPosition = vi.fn();
   const mockGetCurrentPrice = vi.fn();
 
-  const mockPrisma = {
-    currency: {
-      findMany: vi.fn(),
-    },
-    trade: {
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      update: vi.fn(),
-    },
-    partialClose: {
+  const makeCol = () => {
+    const col = {
+      where: vi.fn(),
+      select: vi.fn(),
+      orderBy: vi.fn(),
+      all: vi.fn(),
+      first: vi.fn(),
       create: vi.fn(),
-      findMany: vi.fn(),
+      updateFirst: vi.fn(),
+    };
+    col.where.mockReturnValue(col);
+    col.select.mockReturnValue(col);
+    col.orderBy.mockReturnValue(col);
+    return col;
+  };
+
+  const mockDb = {
+    orm: {
+      public: {
+        Currency: makeCol(),
+        Trade: makeCol(),
+        PartialClose: makeCol(),
+      },
     },
   };
+  const mockTradeFirst = vi.fn();
 
   return {
     mockGetDailyCandles,
@@ -45,7 +57,8 @@ const {
     mockCheckStopOrderFilled,
     mockGetPosition,
     mockGetCurrentPrice,
-    mockPrisma,
+    mockDb,
+    mockTradeFirst,
   };
 });
 
@@ -61,7 +74,7 @@ vi.mock("../hyperliquid", () => ({
 }));
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 import {
@@ -81,17 +94,36 @@ describe("atr-trailing-stop", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    mockPrisma.trade.findMany.mockImplementation(async (args?: { where?: { currencyId?: { in?: string[] } } }) => {
-      const v = await mockPrisma.trade.findFirst();
+    let capturedCurrencyIds: string[] = [];
+    for (const col of Object.values(mockDb.orm.public)) {
+      col.where.mockReturnValue(col);
+      col.select.mockReturnValue(col);
+      col.orderBy.mockReturnValue(col);
+    }
+    mockDb.orm.public.Trade.where.mockImplementation((arg: unknown) => {
+      if (typeof arg === "function") {
+        (arg as (t: { currencyId: { in: (ids: string[]) => void } }) => void)({
+          currencyId: {
+            in: (ids: string[]) => {
+              capturedCurrencyIds = ids;
+            },
+          },
+        });
+      }
+      return mockDb.orm.public.Trade;
+    });
+    mockDb.orm.public.Trade.all.mockImplementation(async () => {
+      const v = await mockTradeFirst();
       if (!v) return [];
-      const ids = args?.where?.currencyId?.in ?? [];
-      return ids.length > 0 ? ids.map((id) => ({ ...v, currencyId: id })) : [v];
+      return capturedCurrencyIds.length > 0
+        ? capturedCurrencyIds.map((id) => ({ ...v, currencyId: id }))
+        : [v];
     });
   });
 
   describe("processATRTrailingStops", () => {
     it("should return empty results when no ATR-enabled currencies", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([]);
+      mockDb.orm.public.Currency.all.mockResolvedValue([]);
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -100,7 +132,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should return error for currency with incomplete ATR config", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -121,7 +153,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should return none action when no open trade", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -132,7 +164,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
+      mockTradeFirst.mockResolvedValue(null);
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -143,7 +175,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should handle triggered stop order", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -154,7 +186,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -168,11 +200,11 @@ describe("atr-trailing-stop", () => {
       mockCheckStopOrderFilled.mockResolvedValue(true);
       mockGetCurrentPrice.mockResolvedValue(48500);
       mockGetPosition.mockResolvedValue({ szi: "0.05" });
-      mockPrisma.partialClose.create.mockResolvedValue({});
-      mockPrisma.partialClose.findMany.mockResolvedValue([
+      mockDb.orm.public.PartialClose.create.mockResolvedValue({});
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([
         { profitPercent: -3, profitUsd: -150, quantity: 0.05 },
       ]);
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -185,7 +217,7 @@ describe("atr-trailing-stop", () => {
 
     it("should set atrStopTriggered when stop triggers", async () => {
       // #given
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -196,7 +228,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -210,28 +242,26 @@ describe("atr-trailing-stop", () => {
       mockCheckStopOrderFilled.mockResolvedValue(true);
       mockGetCurrentPrice.mockResolvedValue(48500);
       mockGetPosition.mockResolvedValue({ szi: "0.05" });
-      mockPrisma.partialClose.create.mockResolvedValue({});
-      mockPrisma.partialClose.findMany.mockResolvedValue([
+      mockDb.orm.public.PartialClose.create.mockResolvedValue({});
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([
         { profitPercent: -3, profitUsd: -150, quantity: 0.05 },
       ]);
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       // #when
       await processATRTrailingStops("bot-1", testCredentials);
 
       // #then
-      expect(mockPrisma.trade.update).toHaveBeenCalledWith(
+      expect(mockDb.orm.public.Trade.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            atrStopTriggered: true,
-          }),
+          atrStopTriggered: true,
         })
       );
     });
 
     it("should skip re-placing stop when atrStopTriggered is true", async () => {
       // #given
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -242,7 +272,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -267,7 +297,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should return error when insufficient candle data", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -278,7 +308,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -298,7 +328,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should return error when ATR is invalid", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -309,7 +339,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -333,7 +363,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should place new stop order for LONG position", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -344,7 +374,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -363,7 +393,7 @@ describe("atr-trailing-stop", () => {
       mockCalculateATR.mockReturnValue(1500);
       mockCalculateATRStopPrice.mockReturnValue(48500);
       mockPlaceStopOrder.mockResolvedValue({ success: true, orderId: "new-order-123" });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -381,7 +411,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should update existing stop order when extreme changes for LONG", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -392,7 +422,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -413,7 +443,7 @@ describe("atr-trailing-stop", () => {
       mockCalculateATRStopPrice.mockReturnValue(50000);
       mockCancelOrder.mockResolvedValue({ success: true });
       mockPlaceStopOrder.mockResolvedValue({ success: true, orderId: "updated-order-456" });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -427,7 +457,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should not update when stop price unchanged", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -438,7 +468,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -467,7 +497,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should handle cancel order failure", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -478,7 +508,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -506,7 +536,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should handle place stop order failure", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -517,7 +547,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -544,7 +574,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should handle SHORT position correctly", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -555,7 +585,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 0.5,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "SHORT",
         entryPrice: 50000,
@@ -574,7 +604,7 @@ describe("atr-trailing-stop", () => {
       mockCalculateATR.mockReturnValue(1500);
       mockCalculateATRStopPrice.mockReturnValue(50000);
       mockPlaceStopOrder.mockResolvedValue({ success: true, orderId: "short-stop-123" });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
@@ -587,7 +617,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should close trade fully when position is zero", async () => {
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -598,7 +628,7 @@ describe("atr-trailing-stop", () => {
           atrClosePercent: 1.0,
         },
       ]);
-      mockPrisma.trade.findFirst.mockResolvedValue({
+      mockTradeFirst.mockResolvedValue({
         id: "trade-1",
         type: "LONG",
         entryPrice: 50000,
@@ -611,20 +641,18 @@ describe("atr-trailing-stop", () => {
       mockCheckStopOrderFilled.mockResolvedValue(true);
       mockGetCurrentPrice.mockResolvedValue(48500);
       mockGetPosition.mockResolvedValue({ szi: "0" });
-      mockPrisma.partialClose.create.mockResolvedValue({});
-      mockPrisma.partialClose.findMany.mockResolvedValue([
+      mockDb.orm.public.PartialClose.create.mockResolvedValue({});
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([
         { profitPercent: -3, profitUsd: -150, quantity: 0.1 },
       ]);
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await processATRTrailingStops("bot-1", testCredentials);
 
-      expect(mockPrisma.trade.update).toHaveBeenCalledWith(
+      expect(mockDb.orm.public.Trade.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            status: "CLOSED",
-            closedAt: expect.any(Date),
-          }),
+          status: "CLOSED",
+          closedAt: expect.any(Date),
         })
       );
     });
@@ -695,7 +723,7 @@ describe("atr-trailing-stop", () => {
       mockCalculateATR.mockReturnValue(1500);
       mockCalculateATRStopPrice.mockReturnValue(47000);
       mockPlaceStopOrder.mockResolvedValue({ success: true, orderId: "initial-stop-123" });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await placeInitialATRStop(baseCurrency, baseTrade, testCredentials);
 
@@ -703,13 +731,11 @@ describe("atr-trailing-stop", () => {
       expect(result.action).toBe("placed");
       expect(result.stopPrice).toBe(47000);
       expect(result.orderId).toBe("initial-stop-123");
-      expect(mockPrisma.trade.update).toHaveBeenCalledWith({
-        where: { id: "trade-1" },
-        data: {
-          extremePrice: 50000,
-          atrStopPrice: 47000,
-          atrStopOrderId: "initial-stop-123",
-        },
+      expect(mockDb.orm.public.Trade.where).toHaveBeenCalledWith({ id: "trade-1" });
+      expect(mockDb.orm.public.Trade.updateFirst).toHaveBeenCalledWith({
+        extremePrice: 50000,
+        atrStopPrice: 47000,
+        atrStopOrderId: "initial-stop-123",
       });
     });
 
@@ -740,7 +766,7 @@ describe("atr-trailing-stop", () => {
       mockCalculateATR.mockReturnValue(1500);
       mockCalculateATRStopPrice.mockReturnValue(47000);
       mockPlaceStopOrder.mockResolvedValue({ success: true, orderId: "stop-123" });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       await placeInitialATRStop(baseCurrency, tradeWithRemaining, testCredentials);
 
@@ -754,7 +780,7 @@ describe("atr-trailing-stop", () => {
 
   describe("cancelATRStopForTrade", () => {
     it("should return success when no stop order exists", async () => {
-      mockPrisma.trade.findUnique.mockResolvedValue({ atrStopOrderId: null });
+      mockDb.orm.public.Trade.first.mockResolvedValue({ atrStopOrderId: null });
 
       const result = await cancelATRStopForTrade("BTC", "trade-1", testCredentials);
 
@@ -763,7 +789,7 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should return success when trade not found", async () => {
-      mockPrisma.trade.findUnique.mockResolvedValue(null);
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
 
       const result = await cancelATRStopForTrade("BTC", "nonexistent", testCredentials);
 
@@ -771,9 +797,9 @@ describe("atr-trailing-stop", () => {
     });
 
     it("should cancel order and clear atrStopOrderId", async () => {
-      mockPrisma.trade.findUnique.mockResolvedValue({ atrStopOrderId: "order-123" });
+      mockDb.orm.public.Trade.first.mockResolvedValue({ atrStopOrderId: "order-123" });
       mockCancelOrder.mockResolvedValue({ success: true });
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       const result = await cancelATRStopForTrade("BTC", "trade-1", testCredentials);
 
@@ -783,37 +809,35 @@ describe("atr-trailing-stop", () => {
         orderId: "order-123",
         credentials: testCredentials,
       });
-      expect(mockPrisma.trade.update).toHaveBeenCalledWith({
-        where: { id: "trade-1" },
-        data: { atrStopOrderId: null },
+      expect(mockDb.orm.public.Trade.where).toHaveBeenCalledWith({ id: "trade-1" });
+      expect(mockDb.orm.public.Trade.updateFirst).toHaveBeenCalledWith({
+        atrStopOrderId: null,
       });
     });
 
     it("should return error when cancel fails", async () => {
-      mockPrisma.trade.findUnique.mockResolvedValue({ atrStopOrderId: "order-123" });
+      mockDb.orm.public.Trade.first.mockResolvedValue({ atrStopOrderId: "order-123" });
       mockCancelOrder.mockResolvedValue({ success: false, error: "Order not found" });
 
       const result = await cancelATRStopForTrade("BTC", "trade-1", testCredentials);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe("Order not found");
-      expect(mockPrisma.trade.update).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.Trade.updateFirst).not.toHaveBeenCalled();
     });
   });
 
   describe("clearExtremeForDirectionChange", () => {
     it("should clear all ATR-related fields", async () => {
-      mockPrisma.trade.update.mockResolvedValue({});
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
       await clearExtremeForDirectionChange("trade-1");
 
-      expect(mockPrisma.trade.update).toHaveBeenCalledWith({
-        where: { id: "trade-1" },
-        data: {
-          extremePrice: null,
-          atrStopPrice: null,
-          atrStopOrderId: null,
-        },
+      expect(mockDb.orm.public.Trade.where).toHaveBeenCalledWith({ id: "trade-1" });
+      expect(mockDb.orm.public.Trade.updateFirst).toHaveBeenCalledWith({
+        extremePrice: null,
+        atrStopPrice: null,
+        atrStopOrderId: null,
       });
     });
   });

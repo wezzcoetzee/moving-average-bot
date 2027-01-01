@@ -106,22 +106,11 @@ vi.mock("../hyperliquid", () => ({
   checkStopOrderFilled: vi.fn(),
 }));
 
-const mockPrisma = {
-  currency: { findMany: vi.fn() },
-  trade: {
-    findFirst: vi.fn(),
-    findUnique: vi.fn(),
-    findMany: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-  },
-  bot: { findUnique: vi.fn(), update: vi.fn() },
-  walletSnapshot: { create: vi.fn() },
-  positionSnapshot: { create: vi.fn(), createMany: vi.fn() },
-  partialClose: { create: vi.fn(), findMany: vi.fn() },
-};
+import { createMockDb, resetMockDb } from "./mock-db";
 
-vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+const mockDb = createMockDb();
+
+vi.mock("@/lib/db", () => ({ db: mockDb }));
 
 const mockBot = {
   id: "bot-1",
@@ -145,6 +134,7 @@ const btcCurrency = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetMockDb(mockDb);
   clearLogBuffer();
   mockGetCredentialsFromBot.mockReturnValue({ walletAddress: "0xtest", privateKey: "0xprivatekey" });
   mockIsWalletConfigured.mockReturnValue(true);
@@ -157,12 +147,12 @@ beforeEach(() => {
 describe("NaN price from exchange", () => {
   it("should throw or record success: false when getCurrentPrice returns a non-numeric value", async () => {
     // #given
-    mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-    mockPrisma.currency.findMany.mockResolvedValue([btcCurrency]);
-    mockPrisma.walletSnapshot.create.mockResolvedValue({});
-    mockPrisma.positionSnapshot.create.mockResolvedValue({});
-    mockPrisma.trade.findMany.mockResolvedValue([]);
-    mockPrisma.bot.update.mockResolvedValue({});
+    mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+    mockDb.orm.public.Currency.all.mockResolvedValue([btcCurrency]);
+    mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+    mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue(0);
+    mockDb.orm.public.Trade.all.mockResolvedValue([]);
+    mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
     const nanPriceError = new Error('Invalid price for BTC: "not-a-number"');
     mockGetCurrentPrice.mockRejectedValue(nanPriceError);
@@ -199,9 +189,9 @@ describe("zero leverage close path", () => {
 
     mockClosePosition.mockResolvedValue({ success: true });
     mockGetCurrentPrice.mockResolvedValue(50000);
-    mockPrisma.partialClose.create.mockResolvedValue({});
-    mockPrisma.partialClose.findMany.mockResolvedValue([]);
-    mockPrisma.trade.update.mockResolvedValue({});
+    mockDb.orm.public.PartialClose.create.mockResolvedValue({});
+    mockDb.orm.public.PartialClose.all.mockResolvedValue([]);
+    mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
 
     const openTrade = {
       id: "trade-zero-lev",
@@ -225,7 +215,7 @@ describe("zero leverage close path", () => {
       expect.objectContaining({ tradeId: "trade-zero-lev" })
     );
 
-    const updateCall = mockPrisma.partialClose.create.mock.calls[0][0];
-    expect(updateCall.data.profitPercent).toBe(0);
+    const updateCall = mockDb.orm.public.PartialClose.create.mock.calls[0][0];
+    expect(updateCall.profitPercent).toBe(0);
   });
 });

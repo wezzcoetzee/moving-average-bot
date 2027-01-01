@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { getCredentialsFromBot } from "@/lib/hyperliquid";
 import { validateDiscordWebhookUrl } from "@/lib/discord";
 import { error as logError } from "@/lib/logger";
@@ -12,7 +12,7 @@ export async function GET(
   try {
     const { botId } = await params;
 
-    const bot = await prisma.bot.findUnique({ where: { id: botId } });
+    const bot = await db.orm.public.Bot.first({ id: botId });
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
@@ -36,7 +36,7 @@ export async function PATCH(
     const { botId } = await params;
     const body = await request.json();
 
-    const existing = await prisma.bot.findUnique({ where: { id: botId } });
+    const existing = await db.orm.public.Bot.first({ id: botId });
 
     if (!existing) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
@@ -61,18 +61,19 @@ export async function PATCH(
       }
     }
 
-    const bot = await prisma.bot.update({
-      where: { id: botId },
-      data: {
-        ...(body.name !== undefined && { name: body.name }),
-        ...(body.maxLeverage !== undefined && {
-          maxLeverage: parseBoundedNumber(body.maxLeverage, { min: 1, max: 25, field: "maxLeverage" }),
-        }),
-        ...(body.isEnabled !== undefined && { isEnabled: body.isEnabled }),
-        ...(body.discordWebhookUrl !== undefined && { discordWebhookUrl: body.discordWebhookUrl || null }),
-        ...(body.discordNotifyOnRun !== undefined && { discordNotifyOnRun: body.discordNotifyOnRun }),
-      },
+    const bot = await db.orm.public.Bot.where({ id: botId }).updateFirst({
+      ...(body.name !== undefined && { name: body.name }),
+      ...(body.maxLeverage !== undefined && {
+        maxLeverage: parseBoundedNumber(body.maxLeverage, { min: 1, max: 25, field: "maxLeverage" }),
+      }),
+      ...(body.isEnabled !== undefined && { isEnabled: body.isEnabled }),
+      ...(body.discordWebhookUrl !== undefined && { discordWebhookUrl: body.discordWebhookUrl || null }),
+      ...(body.discordNotifyOnRun !== undefined && { discordNotifyOnRun: body.discordNotifyOnRun }),
     });
+
+    if (!bot) {
+      return NextResponse.json({ error: "Bot not found" }, { status: 404 });
+    }
 
     const credentials = getCredentialsFromBot(bot);
     const { encryptedKey: _encryptedKey, ...rest } = bot;
@@ -94,13 +95,13 @@ export async function DELETE(
   try {
     const { botId } = await params;
 
-    const existing = await prisma.bot.findUnique({ where: { id: botId } });
+    const existing = await db.orm.public.Bot.first({ id: botId });
 
     if (!existing) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
     }
 
-    await prisma.bot.delete({ where: { id: botId } });
+    await db.orm.public.Bot.where({ id: botId }).deleteFirst();
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { error as logError } from "@/lib/logger";
 
 type SnapshotRow = {
@@ -12,16 +12,10 @@ type SnapshotRow = {
   position_type: string | null;
   current_price: number;
   entry_price: number | null;
-  moving_average_data: Record<string, number>;
+  moving_average_data: unknown;
   wallet_balance: number;
   position_size: number;
   position_value: number;
-  timestamp: Date;
-};
-
-type WalletRow = {
-  id: string;
-  balance: number;
   timestamp: Date;
 };
 
@@ -32,34 +26,77 @@ export async function GET(
   try {
     const { botId } = await params;
 
+    const ps = db.sql.public.position_snapshots;
+    const ws = db.sql.public.wallet_snapshots;
+
+    const snapshotRowSpec = {
+      id: ps.columns.id,
+      currency_id: ps.columns.currency_id,
+      cumulative_pnl_usd: ps.columns.cumulative_pnl_usd,
+      cumulative_pnl_pct: ps.columns.cumulative_pnl_pct,
+      unrealized_pnl_usd: ps.columns.unrealized_pnl_usd,
+      unrealized_pnl_pct: ps.columns.unrealized_pnl_pct,
+      position_type: ps.columns.position_type,
+      current_price: ps.columns.current_price,
+      entry_price: ps.columns.entry_price,
+      moving_average_data: ps.columns.moving_average_data,
+      wallet_balance: ps.columns.wallet_balance,
+      position_size: ps.columns.position_size,
+      position_value: ps.columns.position_value,
+      timestamp: ps.columns.timestamp,
+    };
+
     const [currencies, latestSnapshots, firstSnapshots, closedTrades, walletSnapshots] =
       await Promise.all([
-        prisma.currency.findMany({
-          where: { botId, isActive: true },
-        }),
-        prisma.$queryRaw<SnapshotRow[]>`
-          SELECT DISTINCT ON (ps.currency_id) ps.*
-          FROM position_snapshots ps
-          INNER JOIN currencies c ON c.id = ps.currency_id
-          WHERE c.bot_id = ${botId}
-          ORDER BY ps.currency_id, ps.timestamp DESC
-        `,
-        prisma.$queryRaw<SnapshotRow[]>`
-          SELECT DISTINCT ON (ps.currency_id) ps.*
-          FROM position_snapshots ps
-          INNER JOIN currencies c ON c.id = ps.currency_id
-          WHERE c.bot_id = ${botId}
-          ORDER BY ps.currency_id, ps.timestamp ASC
-        `,
-        prisma.trade.findMany({
-          where: { status: "CLOSED", currency: { botId } },
-          select: { currencyId: true, profitUsd: true, profitPercent: true },
-        }),
-        prisma.$queryRaw<WalletRow[]>`
-          (SELECT * FROM wallet_snapshots WHERE bot_id = ${botId} ORDER BY timestamp ASC LIMIT 1)
-          UNION ALL
-          (SELECT * FROM wallet_snapshots WHERE bot_id = ${botId} ORDER BY timestamp DESC LIMIT 1)
-        `,
+        db.orm.public.Currency.where({ botId, isActive: true }).all(),
+        db.query(
+          db.raw.sql`
+            SELECT DISTINCT ON (ps.currency_id)
+              ps.id, ps.currency_id, ps.cumulative_pnl_usd, ps.cumulative_pnl_pct,
+              ps.unrealized_pnl_usd, ps.unrealized_pnl_pct, ps.position_type,
+              ps.current_price, ps.entry_price, ps.moving_average_data,
+              ps.wallet_balance, ps.position_size, ps.position_value, ps.timestamp
+            FROM position_snapshots ps
+            INNER JOIN currencies c ON c.id = ps.currency_id
+            WHERE c.bot_id = ${botId}
+            ORDER BY ps.currency_id, ps.timestamp DESC
+          `
+            .returnsRow(snapshotRowSpec)
+            .build()
+        ),
+        db.query(
+          db.raw.sql`
+            SELECT DISTINCT ON (ps.currency_id)
+              ps.id, ps.currency_id, ps.cumulative_pnl_usd, ps.cumulative_pnl_pct,
+              ps.unrealized_pnl_usd, ps.unrealized_pnl_pct, ps.position_type,
+              ps.current_price, ps.entry_price, ps.moving_average_data,
+              ps.wallet_balance, ps.position_size, ps.position_value, ps.timestamp
+            FROM position_snapshots ps
+            INNER JOIN currencies c ON c.id = ps.currency_id
+            WHERE c.bot_id = ${botId}
+            ORDER BY ps.currency_id, ps.timestamp ASC
+          `
+            .returnsRow(snapshotRowSpec)
+            .build()
+        ),
+        db.orm.public.Trade
+          .where({ status: "CLOSED" })
+          .where((t) => t.currency.some({ botId }))
+          .select("currencyId", "profitUsd", "profitPercent")
+          .all(),
+        db.query(
+          db.raw.sql`
+            (SELECT id, balance, timestamp FROM wallet_snapshots WHERE bot_id = ${botId} ORDER BY timestamp ASC LIMIT 1)
+            UNION ALL
+            (SELECT id, balance, timestamp FROM wallet_snapshots WHERE bot_id = ${botId} ORDER BY timestamp DESC LIMIT 1)
+          `
+            .returnsRow({
+              id: ws.columns.id,
+              balance: ws.columns.balance,
+              timestamp: ws.columns.timestamp,
+            })
+            .build()
+        ),
       ]);
 
     const transformSnapshot = (s: SnapshotRow) => ({

@@ -1,10 +1,11 @@
-import { prisma } from "./db";
+import { db } from "./db";
 
 export async function getTradingStats(botId: string) {
-  const trades = await prisma.trade.findMany({
-    where: { status: "CLOSED", currency: { botId } },
-    orderBy: { closedAt: "desc" },
-  });
+  const trades = await db.orm.public.Trade
+    .where({ status: "CLOSED" })
+    .where((t) => t.currency.some({ botId }))
+    .orderBy((t) => t.closedAt.desc())
+    .all();
 
   const totalTrades = trades.length;
   const winningTrades = trades.filter(

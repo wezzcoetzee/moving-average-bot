@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { sendDiscordTestNotification } from "@/lib/discord";
 import { error as logError } from "@/lib/logger";
 
@@ -10,10 +10,9 @@ export async function POST(
   try {
     const { botId } = await params;
 
-    const bot = await prisma.bot.findUnique({
-      where: { id: botId },
-      select: { discordWebhookUrl: true },
-    });
+    const bot = await db.orm.public.Bot
+      .select("discordWebhookUrl")
+      .first({ id: botId });
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });

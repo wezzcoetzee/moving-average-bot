@@ -1,0 +1,1276 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.PositionType",
+    "label": "Create enum type \"PositionType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "PositionType"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"PositionType\"",
+        "sql": "CREATE TYPE \"public\".\"PositionType\" AS ENUM ('LONG', 'SHORT')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.Strategy",
+    "label": "Create enum type \"Strategy\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "Strategy"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"Strategy\"",
+        "sql": "CREATE TYPE \"public\".\"Strategy\" AS ENUM ('SINGLE_SMA', 'SMA_CROSSOVER')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.TradeStatus",
+    "label": "Create enum type \"TradeStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "TradeStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"TradeStatus\"",
+        "sql": "CREATE TYPE \"public\".\"TradeStatus\" AS ENUM ('OPEN', 'CLOSED', 'CANCELLED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.bots",
+    "label": "Create table \"bots\"",
+    "summary": "Creates table \"bots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "bots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"bots\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"bots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"bots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"bots\"",
+        "sql": "CREATE TABLE \"public\".\"bots\" (\n  \"created_at\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"discord_notify_on_run\" bool DEFAULT true NOT NULL,\n  \"discord_webhook_url\" text,\n  \"encrypted_key\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"is_enabled\" bool DEFAULT false NOT NULL,\n  \"last_run_at\" timestamp(3),\n  \"max_leverage\" float8 DEFAULT 5 NOT NULL,\n  \"name\" character varying(100) NOT NULL,\n  \"updated_at\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"bots\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"bots\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"bots\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.currencies",
+    "label": "Create table \"currencies\"",
+    "summary": "Creates table \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"currencies\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currencies\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"currencies\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"currencies\"",
+        "sql": "CREATE TABLE \"public\".\"currencies\" (\n  \"atr_close_percent\" float8,\n  \"atr_multiplier\" float8,\n  \"atr_period\" int4,\n  \"atr_trailing_enabled\" bool DEFAULT false NOT NULL,\n  \"bot_id\" text NOT NULL,\n  \"created_at\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"long_leverage\" float8 DEFAULT 1 NOT NULL,\n  \"margin_allocation\" float8 DEFAULT 100 NOT NULL,\n  \"name\" character varying(50) NOT NULL,\n  \"short_leverage\" float8 DEFAULT 1 NOT NULL,\n  \"strategy\" \"Strategy\" DEFAULT 'SINGLE_SMA'::\"Strategy\" NOT NULL,\n  \"strategy_config\" jsonb NOT NULL,\n  \"symbol\" character varying(10) NOT NULL,\n  \"updated_at\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"currencies\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"currencies\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"currencies\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.global_settings",
+    "label": "Create table \"global_settings\"",
+    "summary": "Creates table \"global_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "global_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"global_settings\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"global_settings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"global_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"global_settings\"",
+        "sql": "CREATE TABLE \"public\".\"global_settings\" (\n  \"created_at\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"updated_at\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"global_settings\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"global_settings\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"global_settings\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.partial_closes",
+    "label": "Create table \"partial_closes\"",
+    "summary": "Creates table \"partial_closes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "partial_closes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"partial_closes\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"partial_closes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"partial_closes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"partial_closes\"",
+        "sql": "CREATE TABLE \"public\".\"partial_closes\" (\n  \"closed_at\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"exit_price\" float8 NOT NULL,\n  \"id\" text NOT NULL,\n  \"is_atr_stop\" bool DEFAULT false NOT NULL,\n  \"profit_percent\" float8,\n  \"profit_usd\" float8,\n  \"quantity\" float8 NOT NULL,\n  \"trade_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"partial_closes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"partial_closes\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"partial_closes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.position_snapshots",
+    "label": "Create table \"position_snapshots\"",
+    "summary": "Creates table \"position_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "position_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"position_snapshots\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"position_snapshots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"position_snapshots\"",
+        "sql": "CREATE TABLE \"public\".\"position_snapshots\" (\n  \"cumulative_pnl_pct\" float8 DEFAULT 0 NOT NULL,\n  \"cumulative_pnl_usd\" float8 DEFAULT 0 NOT NULL,\n  \"currency_id\" text NOT NULL,\n  \"current_price\" float8 NOT NULL,\n  \"entry_price\" float8,\n  \"id\" text NOT NULL,\n  \"moving_average_data\" jsonb NOT NULL,\n  \"position_size\" float8 DEFAULT 0 NOT NULL,\n  \"position_type\" \"PositionType\",\n  \"position_value\" float8 DEFAULT 0 NOT NULL,\n  \"timestamp\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"unrealized_pnl_pct\" float8 DEFAULT 0 NOT NULL,\n  \"unrealized_pnl_usd\" float8 DEFAULT 0 NOT NULL,\n  \"wallet_balance\" float8 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"position_snapshots\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"position_snapshots\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.trades",
+    "label": "Create table \"trades\"",
+    "summary": "Creates table \"trades\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "trades"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"trades\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trades\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"trades\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"trades\"",
+        "sql": "CREATE TABLE \"public\".\"trades\" (\n  \"atr_stop_order_id\" text,\n  \"atr_stop_price\" float8,\n  \"atr_stop_triggered\" bool DEFAULT false NOT NULL,\n  \"closed_at\" timestamp(3),\n  \"closing_balance\" float8,\n  \"currency_id\" text NOT NULL,\n  \"entry_price\" float8 NOT NULL,\n  \"exit_price\" float8,\n  \"extreme_price\" float8,\n  \"hyperliquidTxId\" text,\n  \"id\" text NOT NULL,\n  \"leverage\" float8 DEFAULT 1 NOT NULL,\n  \"moving_average_data\" jsonb NOT NULL,\n  \"opened_at\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"profit_percent\" float8,\n  \"profit_usd\" float8,\n  \"quantity\" float8 NOT NULL,\n  \"remaining_quantity\" float8,\n  \"status\" \"TradeStatus\" DEFAULT 'OPEN'::\"TradeStatus\" NOT NULL,\n  \"type\" \"PositionType\" NOT NULL,\n  \"wallet_balance\" float8 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"trades\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"trades\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"trades\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.wallet_snapshots",
+    "label": "Create table \"wallet_snapshots\"",
+    "summary": "Creates table \"wallet_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "wallet_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"wallet_snapshots\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"wallet_snapshots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"wallet_snapshots\"",
+        "sql": "CREATE TABLE \"public\".\"wallet_snapshots\" (\n  \"balance\" float8 NOT NULL,\n  \"bot_id\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"timestamp\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"wallet_snapshots\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"wallet_snapshots\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.currencies.currencies_bot_id_idx",
+    "label": "Create index \"currencies_bot_id_idx\" on \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currencies_bot_id_idx",
+        "table": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currencies_bot_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_bot_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currencies_bot_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currencies_bot_id_idx\"",
+        "sql": "CREATE INDEX \"currencies_bot_id_idx\" ON \"public\".\"currencies\" (\"bot_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currencies_bot_id_idx\" exists on \"currencies\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_bot_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"currencies\"",
+          "btree",
+          "[\"bot_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.currencies.currencies_bot_id_symbol_key",
+    "label": "Create index \"currencies_bot_id_symbol_key\" on \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currencies_bot_id_symbol_key",
+        "table": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currencies_bot_id_symbol_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_bot_id_symbol_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currencies_bot_id_symbol_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currencies_bot_id_symbol_key\"",
+        "sql": "CREATE UNIQUE INDEX \"currencies_bot_id_symbol_key\" ON \"public\".\"currencies\" (\"bot_id\", \"symbol\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currencies_bot_id_symbol_key\" exists on \"currencies\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_bot_id_symbol_key\"",
+          "i",
+          "I",
+          "\"public\".\"currencies\"",
+          "btree",
+          "[\"bot_id\",\"symbol\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.currencies.currencies_is_active_idx",
+    "label": "Create index \"currencies_is_active_idx\" on \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currencies_is_active_idx",
+        "table": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currencies_is_active_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_is_active_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currencies_is_active_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currencies_is_active_idx\"",
+        "sql": "CREATE INDEX \"currencies_is_active_idx\" ON \"public\".\"currencies\" (\"is_active\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currencies_is_active_idx\" exists on \"currencies\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_is_active_idx\"",
+          "i",
+          "I",
+          "\"public\".\"currencies\"",
+          "btree",
+          "[\"is_active\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.currencies.currencies_symbol_idx",
+    "label": "Create index \"currencies_symbol_idx\" on \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currencies_symbol_idx",
+        "table": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currencies_symbol_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_symbol_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currencies_symbol_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currencies_symbol_idx\"",
+        "sql": "CREATE INDEX \"currencies_symbol_idx\" ON \"public\".\"currencies\" (\"symbol\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currencies_symbol_idx\" exists on \"currencies\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currencies_symbol_idx\"",
+          "i",
+          "I",
+          "\"public\".\"currencies\"",
+          "btree",
+          "[\"symbol\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.partial_closes.partial_closes_trade_id_idx",
+    "label": "Create index \"partial_closes_trade_id_idx\" on \"partial_closes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "partial_closes_trade_id_idx",
+        "table": "partial_closes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"partial_closes_trade_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"partial_closes_trade_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"partial_closes_trade_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"partial_closes_trade_id_idx\"",
+        "sql": "CREATE INDEX \"partial_closes_trade_id_idx\" ON \"public\".\"partial_closes\" (\"trade_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"partial_closes_trade_id_idx\" exists on \"partial_closes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"partial_closes_trade_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"partial_closes\"",
+          "btree",
+          "[\"trade_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.position_snapshots.position_snapshots_currency_id_idx",
+    "label": "Create index \"position_snapshots_currency_id_idx\" on \"position_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "position_snapshots_currency_id_idx",
+        "table": "position_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"position_snapshots_currency_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots_currency_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"position_snapshots_currency_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"position_snapshots_currency_id_idx\"",
+        "sql": "CREATE INDEX \"position_snapshots_currency_id_idx\" ON \"public\".\"position_snapshots\" (\"currency_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"position_snapshots_currency_id_idx\" exists on \"position_snapshots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots_currency_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"position_snapshots\"",
+          "btree",
+          "[\"currency_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.position_snapshots.position_snapshots_timestamp_idx",
+    "label": "Create index \"position_snapshots_timestamp_idx\" on \"position_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "position_snapshots_timestamp_idx",
+        "table": "position_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"position_snapshots_timestamp_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots_timestamp_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"position_snapshots_timestamp_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"position_snapshots_timestamp_idx\"",
+        "sql": "CREATE INDEX \"position_snapshots_timestamp_idx\" ON \"public\".\"position_snapshots\" (\"timestamp\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"position_snapshots_timestamp_idx\" exists on \"position_snapshots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"position_snapshots_timestamp_idx\"",
+          "i",
+          "I",
+          "\"public\".\"position_snapshots\"",
+          "btree",
+          "[\"timestamp\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.trades.trades_currency_id_idx",
+    "label": "Create index \"trades_currency_id_idx\" on \"trades\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "trades_currency_id_idx",
+        "table": "trades"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"trades_currency_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trades_currency_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"trades_currency_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"trades_currency_id_idx\"",
+        "sql": "CREATE INDEX \"trades_currency_id_idx\" ON \"public\".\"trades\" (\"currency_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"trades_currency_id_idx\" exists on \"trades\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"trades_currency_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"trades\"",
+          "btree",
+          "[\"currency_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.trades.trades_opened_at_idx",
+    "label": "Create index \"trades_opened_at_idx\" on \"trades\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "trades_opened_at_idx",
+        "table": "trades"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"trades_opened_at_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trades_opened_at_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"trades_opened_at_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"trades_opened_at_idx\"",
+        "sql": "CREATE INDEX \"trades_opened_at_idx\" ON \"public\".\"trades\" (\"opened_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"trades_opened_at_idx\" exists on \"trades\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"trades_opened_at_idx\"",
+          "i",
+          "I",
+          "\"public\".\"trades\"",
+          "btree",
+          "[\"opened_at\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.trades.trades_status_currency_id_idx",
+    "label": "Create index \"trades_status_currency_id_idx\" on \"trades\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "trades_status_currency_id_idx",
+        "table": "trades"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"trades_status_currency_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trades_status_currency_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"trades_status_currency_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"trades_status_currency_id_idx\"",
+        "sql": "CREATE INDEX \"trades_status_currency_id_idx\" ON \"public\".\"trades\" (\"status\", \"currency_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"trades_status_currency_id_idx\" exists on \"trades\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"trades_status_currency_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"trades\"",
+          "btree",
+          "[\"status\",\"currency_id\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.wallet_snapshots.wallet_snapshots_bot_id_timestamp_idx",
+    "label": "Create index \"wallet_snapshots_bot_id_timestamp_idx\" on \"wallet_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "wallet_snapshots_bot_id_timestamp_idx",
+        "table": "wallet_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"wallet_snapshots_bot_id_timestamp_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots_bot_id_timestamp_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"wallet_snapshots_bot_id_timestamp_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"wallet_snapshots_bot_id_timestamp_idx\"",
+        "sql": "CREATE INDEX \"wallet_snapshots_bot_id_timestamp_idx\" ON \"public\".\"wallet_snapshots\" (\"bot_id\", \"timestamp\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"wallet_snapshots_bot_id_timestamp_idx\" exists on \"wallet_snapshots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots_bot_id_timestamp_idx\"",
+          "i",
+          "I",
+          "\"public\".\"wallet_snapshots\"",
+          "btree",
+          "[\"bot_id\",\"timestamp\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.wallet_snapshots.wallet_snapshots_timestamp_idx",
+    "label": "Create index \"wallet_snapshots_timestamp_idx\" on \"wallet_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "wallet_snapshots_timestamp_idx",
+        "table": "wallet_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"wallet_snapshots_timestamp_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots_timestamp_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"wallet_snapshots_timestamp_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"wallet_snapshots_timestamp_idx\"",
+        "sql": "CREATE INDEX \"wallet_snapshots_timestamp_idx\" ON \"public\".\"wallet_snapshots\" (\"timestamp\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"wallet_snapshots_timestamp_idx\" exists on \"wallet_snapshots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"wallet_snapshots_timestamp_idx\"",
+          "i",
+          "I",
+          "\"public\".\"wallet_snapshots\"",
+          "btree",
+          "[\"timestamp\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.currencies.currencies_bot_id_fkey",
+    "label": "Add foreign key \"currencies_bot_id_fkey\" on \"currencies\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "currencies_bot_id_fkey",
+        "table": "currencies"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"currencies_bot_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "currencies_bot_id_fkey",
+          "public",
+          "\"public\".\"currencies\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"currencies_bot_id_fkey\" on \"currencies\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"currencies_bot_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"currencies\"\nADD CONSTRAINT \"currencies_bot_id_fkey\"\nFOREIGN KEY (\"bot_id\")\nREFERENCES \"public\".\"bots\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"currencies_bot_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "currencies_bot_id_fkey",
+          "public",
+          "\"public\".\"currencies\"",
+          "f",
+          "[\"bot_id\"]",
+          "\"public\".\"bots\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.partial_closes.partial_closes_trade_id_fkey",
+    "label": "Add foreign key \"partial_closes_trade_id_fkey\" on \"partial_closes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "partial_closes_trade_id_fkey",
+        "table": "partial_closes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"partial_closes_trade_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "partial_closes_trade_id_fkey",
+          "public",
+          "\"public\".\"partial_closes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"partial_closes_trade_id_fkey\" on \"partial_closes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"partial_closes_trade_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"partial_closes\"\nADD CONSTRAINT \"partial_closes_trade_id_fkey\"\nFOREIGN KEY (\"trade_id\")\nREFERENCES \"public\".\"trades\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"partial_closes_trade_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "partial_closes_trade_id_fkey",
+          "public",
+          "\"public\".\"partial_closes\"",
+          "f",
+          "[\"trade_id\"]",
+          "\"public\".\"trades\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.position_snapshots.position_snapshots_currency_id_fkey",
+    "label": "Add foreign key \"position_snapshots_currency_id_fkey\" on \"position_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "position_snapshots_currency_id_fkey",
+        "table": "position_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"position_snapshots_currency_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "position_snapshots_currency_id_fkey",
+          "public",
+          "\"public\".\"position_snapshots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"position_snapshots_currency_id_fkey\" on \"position_snapshots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"position_snapshots_currency_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"position_snapshots\"\nADD CONSTRAINT \"position_snapshots_currency_id_fkey\"\nFOREIGN KEY (\"currency_id\")\nREFERENCES \"public\".\"currencies\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"position_snapshots_currency_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "position_snapshots_currency_id_fkey",
+          "public",
+          "\"public\".\"position_snapshots\"",
+          "f",
+          "[\"currency_id\"]",
+          "\"public\".\"currencies\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.trades.trades_currency_id_fkey",
+    "label": "Add foreign key \"trades_currency_id_fkey\" on \"trades\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "trades_currency_id_fkey",
+        "table": "trades"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"trades_currency_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "trades_currency_id_fkey",
+          "public",
+          "\"public\".\"trades\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"trades_currency_id_fkey\" on \"trades\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"trades_currency_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"trades\"\nADD CONSTRAINT \"trades_currency_id_fkey\"\nFOREIGN KEY (\"currency_id\")\nREFERENCES \"public\".\"currencies\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"trades_currency_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "trades_currency_id_fkey",
+          "public",
+          "\"public\".\"trades\"",
+          "f",
+          "[\"currency_id\"]",
+          "\"public\".\"currencies\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.wallet_snapshots.wallet_snapshots_bot_id_fkey",
+    "label": "Add foreign key \"wallet_snapshots_bot_id_fkey\" on \"wallet_snapshots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "wallet_snapshots_bot_id_fkey",
+        "table": "wallet_snapshots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"wallet_snapshots_bot_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "wallet_snapshots_bot_id_fkey",
+          "public",
+          "\"public\".\"wallet_snapshots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"wallet_snapshots_bot_id_fkey\" on \"wallet_snapshots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"wallet_snapshots_bot_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"wallet_snapshots\"\nADD CONSTRAINT \"wallet_snapshots_bot_id_fkey\"\nFOREIGN KEY (\"bot_id\")\nREFERENCES \"public\".\"bots\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"wallet_snapshots_bot_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "wallet_snapshots_bot_id_fkey",
+          "public",
+          "\"public\".\"wallet_snapshots\"",
+          "f",
+          "[\"bot_id\"]",
+          "\"public\".\"bots\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]

@@ -8,7 +8,6 @@ const {
   mockUpdateLeverage,
   mockOrder,
   mockPrivateKeyToAccount,
-  mockPrisma,
 } = vi.hoisted(() => {
   return {
     mockAllMids: vi.fn(),
@@ -18,7 +17,6 @@ const {
     mockUpdateLeverage: vi.fn(),
     mockOrder: vi.fn(),
     mockPrivateKeyToAccount: vi.fn(),
-    mockPrisma: {},
   };
 });
 
@@ -46,8 +44,11 @@ vi.mock("viem/accounts", () => ({
   privateKeyToAccount: (...args: unknown[]) => mockPrivateKeyToAccount(...args),
 }));
 
+import { createMockDb } from "./mock-db";
+const mockDb = createMockDb();
+
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 import {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PriceDataMap } from "../trading-types";
+import { createMockDb, resetMockDb } from "./mock-db";
 
 const mockGetPosition = vi.fn();
 
@@ -12,17 +13,10 @@ vi.mock("../hyperliquid", () => ({
   },
 }));
 
-const mockPrisma = {
-  trade: {
-    findMany: vi.fn(),
-  },
-  positionSnapshot: {
-    createMany: vi.fn(),
-  },
-};
+const mockDb = createMockDb();
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 describe("position-snapshots", () => {
@@ -45,7 +39,8 @@ describe("position-snapshots", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPrisma.trade.findMany.mockResolvedValue([]);
+    resetMockDb(mockDb);
+    mockDb.orm.public.Trade.all.mockResolvedValue([]);
   });
 
   describe("recordPositionSnapshots", () => {
@@ -59,7 +54,7 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).not.toHaveBeenCalled();
     });
 
     it("should skip currencies without price data", async () => {
@@ -73,7 +68,7 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).not.toHaveBeenCalled();
     });
 
     it("should create snapshot with no position data", async () => {
@@ -89,8 +84,7 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             currencyId: "currency-1",
             positionType: null,
@@ -103,8 +97,7 @@ describe("position-snapshots", () => {
             positionSize: 0,
             positionValue: 0,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should calculate unrealized PnL for LONG position", async () => {
@@ -125,8 +118,7 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             positionType: "LONG",
             entryPrice: 50000,
@@ -135,8 +127,7 @@ describe("position-snapshots", () => {
             positionSize: 0.5,
             positionValue: 25000,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should calculate unrealized PnL for SHORT position", async () => {
@@ -157,8 +148,7 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             positionType: "SHORT",
             entryPrice: 50000,
@@ -166,8 +156,7 @@ describe("position-snapshots", () => {
             unrealizedPnlPct: 10,
             positionSize: 0.5,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should treat zero szi as no position", async () => {
@@ -188,14 +177,12 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             positionType: null,
             positionSize: 0,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should include realized PnL from closed trades", async () => {
@@ -205,7 +192,7 @@ describe("position-snapshots", () => {
         ["BTC", { currentPrice: 50000, historicalPrices: [], previousDayClose: 48000 }],
       ]);
       mockGetPosition.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { currencyId: "currency-1", profitUsd: 500, profitPercent: 5 },
         { currencyId: "currency-1", profitUsd: 300, profitPercent: 3 },
       ]);
@@ -215,14 +202,12 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             cumulativePnlUsd: 800,
             cumulativePnlPct: 8,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should combine realized and unrealized PnL for cumulative", async () => {
@@ -237,7 +222,7 @@ describe("position-snapshots", () => {
         positionValue: "25000",
         unrealizedPnl: "2500",
       });
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { currencyId: "currency-1", profitUsd: 1000, profitPercent: 10 },
       ]);
 
@@ -246,15 +231,13 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             unrealizedPnlUsd: 2500,
             cumulativePnlUsd: 3500,
             cumulativePnlPct: 20,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should handle multiple currencies", async () => {
@@ -274,12 +257,12 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: expect.arrayContaining([
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith(
+        expect.arrayContaining([
           expect.objectContaining({ currencyId: "currency-1", currentPrice: 50000 }),
           expect.objectContaining({ currencyId: "currency-2", currentPrice: 3000 }),
-        ]),
-      });
+        ])
+      );
     });
 
     it("should handle getPosition errors gracefully", async () => {
@@ -295,14 +278,12 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             positionType: null,
             positionSize: 0,
           }),
-        ],
-      });
+        ]);
     });
 
     it("should handle null profit values in closed trades", async () => {
@@ -312,7 +293,7 @@ describe("position-snapshots", () => {
         ["BTC", { currentPrice: 50000, historicalPrices: [], previousDayClose: 48000 }],
       ]);
       mockGetPosition.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { currencyId: "currency-1", profitUsd: null, profitPercent: null },
         { currencyId: "currency-1", profitUsd: 500, profitPercent: 5 },
       ]);
@@ -322,14 +303,12 @@ describe("position-snapshots", () => {
       await recordPositionSnapshots(currencies, 10000, testCredentials, priceData);
 
       // #then
-      expect(mockPrisma.positionSnapshot.createMany).toHaveBeenCalledWith({
-        data: [
+      expect(mockDb.orm.public.PositionSnapshot.createAndCount).toHaveBeenCalledWith([
           expect.objectContaining({
             cumulativePnlUsd: 500,
             cumulativePnlPct: 5,
           }),
-        ],
-      });
+        ]);
     });
   });
 });

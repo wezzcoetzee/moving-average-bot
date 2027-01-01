@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 import {
   getDailyCandles,
   calculateATR,
@@ -63,24 +63,23 @@ export async function processATRTrailingStops(
   const results: ATRStopResult[] = [];
   const triggeredStops: ATRTriggeredInfo[] = [];
 
-  const currencies = await prisma.currency.findMany({
-    where: {
+  const currencies = await db.orm.public.Currency
+    .where({
       botId,
       isActive: true,
       atrTrailingEnabled: true,
-    },
-  });
+    })
+    .all();
 
   if (currencies.length === 0) {
     return { results, triggeredStops };
   }
 
-  const openTrades = await prisma.trade.findMany({
-    where: {
-      status: "OPEN",
-      currencyId: { in: currencies.map((c) => c.id) },
-    },
-  });
+  const currencyIds = currencies.map((c) => c.id);
+  const openTrades = await db.orm.public.Trade
+    .where({ status: "OPEN" })
+    .where((t) => t.currencyId.in(currencyIds))
+    .all();
   const openTradeByCurrencyId = new Map<string, typeof openTrades[number]>();
   for (const trade of openTrades) {
     if (!openTradeByCurrencyId.has(trade.currencyId)) {
@@ -244,13 +243,10 @@ async function processATRForTrade(
     };
   }
 
-  await prisma.trade.update({
-    where: { id: trade.id },
-    data: {
-      extremePrice: newExtreme,
-      atrStopPrice: newStopPrice,
-      atrStopOrderId: stopResult.orderId,
-    },
+  await db.orm.public.Trade.where({ id: trade.id }).updateFirst({
+    extremePrice: newExtreme,
+    atrStopPrice: newStopPrice,
+    atrStopOrderId: stopResult.orderId ?? null,
   });
 
   const action = trade.atrStopOrderId ? "updated" : "placed";
@@ -290,36 +286,34 @@ async function handleTriggeredStop(
     : trade.entryPrice - currentPrice;
   const profitUsd = priceDiff * closedQty;
 
-  await prisma.partialClose.create({
-    data: {
-      tradeId: trade.id,
-      quantity: closedQty,
-      exitPrice: currentPrice,
-      profitPercent: (priceDiff / trade.entryPrice) * 100,
-      profitUsd,
-      isAtrStop: true,
-    },
+  await db.orm.public.PartialClose.create({
+    tradeId: trade.id,
+    quantity: closedQty,
+    exitPrice: currentPrice,
+    profitPercent: (priceDiff / trade.entryPrice) * 100,
+    profitUsd,
+    isAtrStop: true,
   });
 
-  const updateData: Record<string, unknown> = {
+  const isClosed = newRemainingQty <= 0 || !position || parseFloat(position.szi) === 0;
+  const closedFields = isClosed
+    ? await (async () => {
+        const { totalProfitUsd, totalProfitPercent } = await getAggregatedPnLForTrade(trade.id);
+        return {
+          status: "CLOSED" as const,
+          exitPrice: currentPrice,
+          profitPercent: totalProfitPercent,
+          profitUsd: totalProfitUsd,
+          closedAt: new Date(),
+        };
+      })()
+    : {};
+
+  await db.orm.public.Trade.where({ id: trade.id }).updateFirst({
     remainingQuantity: newRemainingQty,
     atrStopOrderId: null,
     atrStopTriggered: true,
-  };
-
-  if (newRemainingQty <= 0 || !position || parseFloat(position.szi) === 0) {
-    const { totalProfitUsd, totalProfitPercent } = await getAggregatedPnLForTrade(trade.id);
-
-    updateData.status = "CLOSED";
-    updateData.exitPrice = currentPrice;
-    updateData.profitPercent = totalProfitPercent;
-    updateData.profitUsd = totalProfitUsd;
-    updateData.closedAt = new Date();
-  }
-
-  await prisma.trade.update({
-    where: { id: trade.id },
-    data: updateData,
+    ...closedFields,
   });
 
   info("ATR stop triggered", {
@@ -410,13 +404,10 @@ export async function placeInitialATRStop(
     };
   }
 
-  await prisma.trade.update({
-    where: { id: trade.id },
-    data: {
-      extremePrice,
-      atrStopPrice: stopPrice,
-      atrStopOrderId: stopResult.orderId,
-    },
+  await db.orm.public.Trade.where({ id: trade.id }).updateFirst({
+    extremePrice,
+    atrStopPrice: stopPrice,
+    atrStopOrderId: stopResult.orderId ?? null,
   });
 
   info("Initial ATR stop placed", {
@@ -440,10 +431,9 @@ export async function cancelATRStopForTrade(
   tradeId: string,
   credentials: UserCredentials
 ): Promise<{ success: boolean; error?: string }> {
-  const trade = await prisma.trade.findUnique({
-    where: { id: tradeId },
-    select: { atrStopOrderId: true },
-  });
+  const trade = await db.orm.public.Trade
+    .select("atrStopOrderId")
+    .first({ id: tradeId });
 
   if (!trade?.atrStopOrderId) {
     return { success: true };
@@ -456,10 +446,9 @@ export async function cancelATRStopForTrade(
   });
 
   if (result.success) {
-    await prisma.trade.update({
-      where: { id: tradeId },
-      data: { atrStopOrderId: null },
-    });
+    await db.orm.public.Trade
+      .where({ id: tradeId })
+      .updateFirst({ atrStopOrderId: null });
   }
 
   return result;
@@ -468,12 +457,9 @@ export async function cancelATRStopForTrade(
 export async function clearExtremeForDirectionChange(
   tradeId: string
 ): Promise<void> {
-  await prisma.trade.update({
-    where: { id: tradeId },
-    data: {
-      extremePrice: null,
-      atrStopPrice: null,
-      atrStopOrderId: null,
-    },
+  await db.orm.public.Trade.where({ id: tradeId }).updateFirst({
+    extremePrice: null,
+    atrStopPrice: null,
+    atrStopOrderId: null,
   });
 }

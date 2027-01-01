@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { getCredentialsFromBot } from "@/lib/hyperliquid";
 import { encrypt } from "@/lib/encryption";
 import { privateKeyToAccount } from "viem/accounts";
@@ -8,9 +8,9 @@ import { parseBoundedNumber, ValidationError } from "@/lib/validation";
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const bots = await prisma.bot.findMany({
-      orderBy: { createdAt: "asc" },
-    });
+    const bots = await db.orm.public.Bot
+      .orderBy((b) => b.createdAt.asc())
+      .all();
 
     const botsWithAddress = bots.map((bot) => {
       const credentials = getCredentialsFromBot(bot);
@@ -55,12 +55,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? parseBoundedNumber(maxLeverage, { min: 1, max: 25, field: "maxLeverage" })
         : undefined;
 
-    const bot = await prisma.bot.create({
-      data: {
-        name,
-        encryptedKey,
-        ...(parsedMaxLeverage !== undefined && { maxLeverage: parsedMaxLeverage }),
-      },
+    const bot = await db.orm.public.Bot.create({
+      name,
+      encryptedKey,
+      ...(parsedMaxLeverage !== undefined && { maxLeverage: parsedMaxLeverage }),
     });
 
     const { encryptedKey: _encryptedKey, ...rest } = bot;

@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 
 interface PartialCloseData {
   quantity: number;
@@ -31,10 +31,10 @@ export function aggregatePnL(partialCloses: PartialCloseData[]): AggregatedPnL {
 }
 
 export async function getAggregatedPnLForTrade(tradeId: string): Promise<AggregatedPnL> {
-  const partialCloses = await prisma.partialClose.findMany({
-    where: { tradeId },
-    select: { quantity: true, profitPercent: true, profitUsd: true },
-  });
+  const partialCloses = await db.orm.public.PartialClose
+    .where({ tradeId })
+    .select("quantity", "profitPercent", "profitUsd")
+    .all();
 
   return aggregatePnL(partialCloses);
 }

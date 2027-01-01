@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { error as logError } from "@/lib/logger";
 
 export async function GET(
@@ -18,19 +18,14 @@ export async function GET(
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - resolvedDays);
 
-        return prisma.positionSnapshot.findMany({
-          where: {
-            currency: { botId: resolvedBotId },
-            ...(resolvedCurrencyId && { currencyId: resolvedCurrencyId }),
-            timestamp: { gte: startDate },
-          },
-          include: {
-            currency: {
-              select: { symbol: true, name: true },
-            },
-          },
-          orderBy: { timestamp: "asc" },
-        });
+        return db.orm.public.PositionSnapshot
+          .where((ps) => ps.currency.some({ botId: resolvedBotId }))
+          .where((ps) => ps.timestamp.gte(startDate))
+          .with((q) => resolvedCurrencyId && q.where({ currencyId: resolvedCurrencyId }))
+          .include("currency", (c) => c.select("symbol", "name"))
+          .orderBy((ps) => ps.timestamp.asc())
+          .all()
+          .toArray();
       },
       ["position-history", botId],
       { revalidate: 3600, tags: ["position-history"] }

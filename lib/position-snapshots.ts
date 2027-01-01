@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 import { getPosition, type UserCredentials } from "./hyperliquid";
 import { resolveSignal, validateStrategyConfig, type Strategy, type StrategyConfig } from "./strategies";
 import type { PriceDataMap, PositionType, SignalCacheMap } from "./trading-types";
@@ -24,10 +24,11 @@ export async function recordPositionSnapshots(
   const botId = currencies[0]?.botId;
   const [positions, closedTrades] = await Promise.all([
     Promise.all(currencies.map((c) => getPosition(c.symbol, credentials).catch(() => null))),
-    prisma.trade.findMany({
-      where: { status: "CLOSED", ...(botId ? { currency: { botId } } : {}) },
-      select: { currencyId: true, profitUsd: true, profitPercent: true },
-    }),
+    db.orm.public.Trade
+      .where({ status: "CLOSED" })
+      .with((q) => botId && q.where((t) => t.currency.some({ botId })))
+      .select("currencyId", "profitUsd", "profitPercent")
+      .all(),
   ]);
 
   const positionMap = new Map(currencies.map((c, i) => [c.symbol, positions[i]]));
@@ -112,6 +113,6 @@ export async function recordPositionSnapshots(
   }
 
   if (snapshotData.length > 0) {
-    await prisma.positionSnapshot.createMany({ data: snapshotData });
+    await db.orm.public.PositionSnapshot.createAndCount(snapshotData);
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { and } from "@prisma/orm-postgres/orm-client";
+import { db } from "@/lib/db";
 import {
   getCredentialsFromBot,
   getUserState,
@@ -13,26 +14,27 @@ export async function GET(
   try {
     const { botId } = await params;
 
-    const bot = await prisma.bot.findUnique({ where: { id: botId } });
+    const bot = await db.orm.public.Bot.first({ id: botId });
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
     }
 
     const [closedTradesAgg, partialClosesAgg] = await Promise.all([
-      prisma.trade.aggregate({
-        where: { status: "CLOSED", currency: { botId } },
-        _sum: { profitUsd: true },
-      }),
-      prisma.partialClose.aggregate({
-        where: { trade: { status: "OPEN", currency: { botId } } },
-        _sum: { profitUsd: true },
-      }),
+      db.orm.public.Trade
+        .where({ status: "CLOSED" })
+        .where((t) => t.currency.some({ botId }))
+        .aggregate((agg) => ({ profitUsd: agg.sum("profitUsd") })),
+      db.orm.public.PartialClose
+        .where((pc) =>
+          pc.trade.some((t) => and(t.status.eq("OPEN"), t.currency.some({ botId })))
+        )
+        .aggregate((agg) => ({ profitUsd: agg.sum("profitUsd") })),
     ]);
 
     const realizedPnl =
-      (closedTradesAgg._sum.profitUsd ?? 0) +
-      (partialClosesAgg._sum.profitUsd ?? 0);
+      (closedTradesAgg.profitUsd ?? 0) +
+      (partialClosesAgg.profitUsd ?? 0);
 
     const credentials = getCredentialsFromBot(bot);
     const state = await getUserState(credentials);

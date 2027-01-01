@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { optionalFilters } from "@prisma/orm-postgres/orm-client";
+import { db } from "@/lib/db";
 import { error as logError } from "@/lib/logger";
 
 export async function GET(
@@ -20,21 +21,14 @@ export async function GET(
         : undefined;
     const limit = Math.max(1, parseInt(limitParam ?? "50") || 50);
 
-    const trades = await prisma.trade.findMany({
-      where: {
-        ...(status && { status }),
-        ...(currencyId && { currencyId }),
-        currency: { botId },
-      },
-      include: {
-        currency: true,
-        partialCloses: {
-          orderBy: { closedAt: "asc" },
-        },
-      },
-      orderBy: { openedAt: "desc" },
-      take: limit,
-    });
+    const trades = await db.orm.public.Trade
+      .where((t) => t.currency.some({ botId }))
+      .with(optionalFilters({ status, currencyId: currencyId ?? undefined }))
+      .include("currency")
+      .include("partialCloses", (pc) => pc.orderBy((p) => p.closedAt.asc()))
+      .orderBy((t) => t.openedAt.desc())
+      .limit(limit)
+      .all();
 
     return NextResponse.json(trades);
   } catch (error) {

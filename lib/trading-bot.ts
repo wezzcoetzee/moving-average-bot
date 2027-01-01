@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 import {
   getCurrentPrice,
   getHistoricalPrices,
@@ -113,9 +113,7 @@ export async function runAllEnabledBots(): Promise<BotRunResult[]> {
 
   runAllEnabledBotsPromise = (async () => {
     try {
-      const bots = await prisma.bot.findMany({
-        where: { isEnabled: true },
-      });
+      const bots = await db.orm.public.Bot.where({ isEnabled: true }).all();
 
       if (bots.length === 0) {
         info("No enabled bots found");
@@ -141,9 +139,7 @@ export async function runTradingBot(botId: string): Promise<BotRunResult> {
   const results: TradeResult[] = [];
   const timestamp = new Date();
 
-  const bot = await prisma.bot.findUnique({
-    where: { id: botId },
-  });
+  const bot = await db.orm.public.Bot.first({ id: botId });
 
   if (!bot) {
     return {
@@ -184,9 +180,9 @@ export async function runTradingBot(botId: string): Promise<BotRunResult> {
     };
   }
 
-  const currencies = await prisma.currency.findMany({
-    where: { botId, isActive: true },
-  });
+  const currencies = await db.orm.public.Currency
+    .where({ botId, isActive: true })
+    .all();
 
   if (currencies.length === 0) {
     info("No active currencies to trade", { botId, botName: bot.name });
@@ -201,8 +197,9 @@ export async function runTradingBot(botId: string): Promise<BotRunResult> {
   const walletBalance = await getWalletBalance(credentials);
   walletBalanceUsd.set({ bot: bot.name }, walletBalance);
 
-  await prisma.walletSnapshot.create({
-    data: { botId, balance: walletBalance },
+  await db.orm.public.WalletSnapshot.create({
+    botId,
+    balance: walletBalance,
   });
 
   const priceData = await fetchPriceDataForCurrencies(currencies);
@@ -231,10 +228,9 @@ export async function runTradingBot(botId: string): Promise<BotRunResult> {
     results.push(result);
   }
 
-  await prisma.bot.update({
-    where: { id: bot.id },
-    data: { lastRunAt: timestamp },
-  });
+  await db.orm.public.Bot
+    .where({ id: bot.id })
+    .updateFirst({ lastRunAt: timestamp });
 
   const durationSeconds = (Date.now() - startTime) / 1000;
   const tradeCount = results.filter(r => r.trade).length;
@@ -335,12 +331,12 @@ async function processCurrency(
 
     const currentPosition = await getPosition(currency.symbol, credentials);
 
-    const openTrade = await prisma.trade.findFirst({
-      where: {
+    const openTrade = await db.orm.public.Trade
+      .where({
         currencyId: currency.id,
         status: "OPEN",
-      },
-    });
+      })
+      .first();
 
     const currentPositionType: PositionType | null = currentPosition
       ? parseFloat(currentPosition.szi) > 0
@@ -459,22 +455,20 @@ async function processCurrency(
     });
     tradeOpenedTotal.inc({ symbol: currency.symbol, direction: requiredType.toLowerCase() });
 
-    let trade: Awaited<ReturnType<typeof prisma.trade.create>>;
+    let trade: Awaited<ReturnType<typeof db.orm.public.Trade.create>>;
     try {
-      trade = await prisma.trade.create({
-        data: {
-          currencyId: currency.id,
-          type: requiredType,
-          status: "OPEN",
-          entryPrice: currentPrice,
-          movingAverageData: signal.movingAverageData,
-          leverage,
-          walletBalance,
-          quantity: roundedQuantity,
-          remainingQuantity: roundedQuantity,
-          hyperliquidTxId: openResult.txId,
-          extremePrice: currentPrice,
-        },
+      trade = await db.orm.public.Trade.create({
+        currencyId: currency.id,
+        type: requiredType,
+        status: "OPEN",
+        entryPrice: currentPrice,
+        movingAverageData: signal.movingAverageData,
+        leverage,
+        walletBalance,
+        quantity: roundedQuantity,
+        remainingQuantity: roundedQuantity,
+        hyperliquidTxId: openResult.txId ?? null,
+        extremePrice: currentPrice,
       });
     } catch (dbErr) {
       logError("CRITICAL: orphaned position detected, attempting compensating close", dbErr as Error, {

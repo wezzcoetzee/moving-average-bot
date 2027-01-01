@@ -116,7 +116,7 @@ Compose uses `.env` for variable substitution when the file is present. Local Co
 docker compose up app
 ```
 
-The `app` service waits for Postgres, installs dependencies into a Docker volume, runs `prisma generate`, pushes the Prisma schema, and starts Next.js on [http://localhost:3002](http://localhost:3002).
+The `app` service waits for Postgres, installs dependencies into a Docker volume, applies Prisma 8 migrations (`prisma db migrate`), and starts Next.js on [http://localhost:3002](http://localhost:3002).
 
 1. **Develop locally**
 
@@ -221,8 +221,15 @@ API_URL="http://localhost:3002"               # Base URL for cron script
 1. **Set up the database**
 
 ```bash
-bunx prisma generate
-bunx prisma db push
+bunx prisma db migrate
+```
+
+After editing `prisma/schema.prisma`, regenerate the committed contract (`lib/prisma/contract.json` and `lib/prisma/contract.d.ts`) and plan a migration:
+
+```bash
+bun run db:emit
+bunx prisma migration plan --name <change>
+bun run db:migrate
 ```
 
 1. **Run the development server**
@@ -351,6 +358,23 @@ docker build --build-arg NEXT_PUBLIC_HYPERLIQUID_TESTNET=true -t moving-average-
 ### Continuous Integration
 
 `.github/workflows/pr-checks.yml` runs lint and tests on every pull request against `main` and posts the results as a PR comment. There is no deployment workflow in this repo — deploy however suits your infrastructure (the Docker images above are self-contained).
+
+### Upgrading an Existing Prisma 7 Database to Prisma 8 (One-Time Steps)
+
+For a brand-new empty database, `bunx prisma db migrate` applies the Prisma 8 baseline automatically.
+
+For an **existing database previously managed by Prisma 7**, run these one-time steps once before starting the Prisma 8 app (take a backup first):
+
+```bash
+# 1. Verify the existing schema matches the Prisma 8 contract and record the signature
+#    (stops without changing anything if the schema has drifted)
+DATABASE_URL="<your-database-url>" bunx prisma db sign
+
+# 2. Confirm Prisma 8 sees zero pending operations
+DATABASE_URL="<your-database-url>" bunx prisma db migrate
+```
+
+`prisma db sign` writes only Prisma 8's own signature bookkeeping (`prisma.signatures`) and does not alter any application tables or data. Subsequent schema changes use `bunx prisma db migrate`.
 
 ### Self-Hosted (without Docker)
 

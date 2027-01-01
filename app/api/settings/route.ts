@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { error as logError } from "@/lib/logger";
 
 export async function GET() {
   try {
-    let settings = await prisma.globalSettings.findFirst();
+    let settings = await db.orm.public.GlobalSettings.first();
     if (!settings) {
-      settings = await prisma.globalSettings.create({ data: {} });
+      settings = await db.orm.public.GlobalSettings.create({});
     }
     return NextResponse.json(settings);
   } catch (error) {
@@ -18,16 +18,14 @@ export async function GET() {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const settings = await prisma.globalSettings.findFirst();
+    const settings = await db.orm.public.GlobalSettings.first();
     if (!settings) {
       return NextResponse.json({ error: "Settings not found" }, { status: 404 });
     }
 
-    const updated = await prisma.globalSettings.update({
-      where: { id: settings.id },
-      data: {
-      },
-    });
+    const updated = await db.orm.public.GlobalSettings
+      .where({ id: settings.id })
+      .updateFirst({ updatedAt: new Date() });
 
     return NextResponse.json(updated);
   } catch (error) {

@@ -10,7 +10,7 @@ import {
   getMinOrderSize,
   type UserCredentials,
 } from "@/lib/hyperliquid";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { sendDiscordPartialCloseNotification } from "@/lib/discord";
 import { error as logError } from "@/lib/logger";
 
@@ -60,7 +60,7 @@ export async function POST(
   try {
     const { botId } = await params;
 
-    const bot = await prisma.bot.findUnique({ where: { id: botId } });
+    const bot = await db.orm.public.Bot.first({ id: botId });
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
@@ -103,14 +103,11 @@ async function handleTradeClose(
   credentials: UserCredentials,
   botId: string
 ): Promise<NextResponse<ClosePositionResponse>> {
-  const trade = await prisma.trade.findFirst({
-    where: {
-      id: tradeId,
-      status: "OPEN",
-      currency: { botId },
-    },
-    include: { currency: true },
-  });
+  const trade = await db.orm.public.Trade
+    .where({ id: tradeId, status: "OPEN" })
+    .where((t) => t.currency.some({ botId }))
+    .include("currency")
+    .first();
 
   if (!trade) {
     return NextResponse.json(
@@ -164,29 +161,28 @@ async function handleTradeClose(
       : ((trade.entryPrice - exitPrice) / trade.entryPrice) * 100 * trade.leverage;
   const profitUsd = (profitPercent / 100) * (trade.entryPrice * actualQuantityToClose);
 
-  const partialClose = await prisma.partialClose.create({
-    data: {
-      tradeId: trade.id,
-      quantity: actualQuantityToClose,
-      exitPrice,
-      profitPercent,
-      profitUsd,
-    },
+  const partialClose = await db.orm.public.PartialClose.create({
+    tradeId: trade.id,
+    quantity: actualQuantityToClose,
+    exitPrice,
+    profitPercent,
+    profitUsd,
   });
 
   const newRemainingQuantity = remainingQty - actualQuantityToClose;
   const isFullyClosed = newRemainingQuantity <= 0 || actualPercentage === 100;
 
-  const updatedTrade = await prisma.trade.update({
-    where: { id: trade.id },
-    data: {
-      remainingQuantity: isFullyClosed ? 0 : newRemainingQuantity,
-      status: isFullyClosed ? "CLOSED" : "OPEN",
-      closedAt: isFullyClosed ? new Date() : undefined,
-      exitPrice: isFullyClosed ? exitPrice : undefined,
-      profitPercent: isFullyClosed ? await calculateTotalProfitPercent(trade.id) : undefined,
-      profitUsd: isFullyClosed ? await calculateTotalProfitUsd(trade.id) : undefined,
-    },
+  const updatedTrade = await db.orm.public.Trade.where({ id: trade.id }).updateFirst({
+    remainingQuantity: isFullyClosed ? 0 : newRemainingQuantity,
+    status: isFullyClosed ? "CLOSED" : "OPEN",
+    ...(isFullyClosed
+      ? {
+          closedAt: new Date(),
+          exitPrice,
+          profitPercent: await calculateTotalProfitPercent(trade.id),
+          profitUsd: await calculateTotalProfitUsd(trade.id),
+        }
+      : {}),
   });
 
   const notificationData = {
@@ -200,7 +196,9 @@ async function handleTradeClose(
     forcedFullClose,
   };
 
-  const botForDiscord = await prisma.bot.findUnique({ where: { id: botId }, select: { discordWebhookUrl: true, discordNotifyOnRun: true, name: true } });
+  const botForDiscord = await db.orm.public.Bot
+    .select("discordWebhookUrl", "discordNotifyOnRun", "name")
+    .first({ id: botId });
   let discordError: string | undefined;
   if (botForDiscord?.discordWebhookUrl && botForDiscord.discordNotifyOnRun) {
     try {
@@ -226,9 +224,9 @@ async function handleTradeClose(
       closedAt: partialClose.closedAt,
     },
     trade: {
-      id: updatedTrade.id,
-      remainingQuantity: updatedTrade.remainingQuantity ?? 0,
-      status: updatedTrade.status,
+      id: updatedTrade?.id ?? trade.id,
+      remainingQuantity: updatedTrade?.remainingQuantity ?? 0,
+      status: updatedTrade?.status ?? (isFullyClosed ? "CLOSED" : "OPEN"),
     },
     forcedFullClose,
   });
@@ -240,14 +238,12 @@ async function handleSymbolClose(
   credentials: UserCredentials,
   botId: string
 ): Promise<NextResponse<ClosePositionResponse>> {
-  const trade = await prisma.trade.findFirst({
-    where: {
-      currency: { symbol, botId },
-      status: "OPEN",
-    },
-    include: { currency: true },
-    orderBy: { openedAt: "desc" },
-  });
+  const trade = await db.orm.public.Trade
+    .where({ status: "OPEN" })
+    .where((t) => t.currency.some({ symbol, botId }))
+    .include("currency")
+    .orderBy((t) => t.openedAt.desc())
+    .first();
 
   if (trade) {
     return handleTradeClose(trade.id, percentage, credentials, botId);
@@ -297,13 +293,11 @@ async function handleCloseAll(
 
     if (result.success) {
       const currentPrice = parseFloat(pos.position.entryPx);
-      const openTrade = await prisma.trade.findFirst({
-        where: {
-          currency: { symbol: coinSymbol, botId },
-          status: "OPEN",
-        },
-        orderBy: { openedAt: "desc" },
-      });
+      const openTrade = await db.orm.public.Trade
+        .where({ status: "OPEN" })
+        .where((t) => t.currency.some({ symbol: coinSymbol, botId }))
+        .orderBy((t) => t.openedAt.desc())
+        .first();
 
       if (openTrade) {
         const exitPrice = currentPrice;
@@ -315,26 +309,21 @@ async function handleCloseAll(
             : ((openTrade.entryPrice - exitPrice) / openTrade.entryPrice) * 100 * openTrade.leverage;
         const profitUsd = (profitPercent / 100) * (openTrade.entryPrice * remainingQty);
 
-        await prisma.partialClose.create({
-          data: {
-            tradeId: openTrade.id,
-            quantity: remainingQty,
-            exitPrice,
-            profitPercent,
-            profitUsd,
-          },
+        await db.orm.public.PartialClose.create({
+          tradeId: openTrade.id,
+          quantity: remainingQty,
+          exitPrice,
+          profitPercent,
+          profitUsd,
         });
 
-        await prisma.trade.update({
-          where: { id: openTrade.id },
-          data: {
-            status: "CLOSED",
-            remainingQuantity: 0,
-            exitPrice,
-            profitPercent: await calculateTotalProfitPercent(openTrade.id),
-            profitUsd: await calculateTotalProfitUsd(openTrade.id),
-            closedAt: new Date(),
-          },
+        await db.orm.public.Trade.where({ id: openTrade.id }).updateFirst({
+          status: "CLOSED",
+          remainingQuantity: 0,
+          exitPrice,
+          profitPercent: await calculateTotalProfitPercent(openTrade.id),
+          profitUsd: await calculateTotalProfitUsd(openTrade.id),
+          closedAt: new Date(),
         });
       }
 
@@ -354,18 +343,18 @@ async function handleCloseAll(
 }
 
 async function calculateTotalProfitUsd(tradeId: string): Promise<number> {
-  const partialCloses = await prisma.partialClose.findMany({
-    where: { tradeId },
-    select: { profitUsd: true },
-  });
+  const partialCloses = await db.orm.public.PartialClose
+    .where({ tradeId })
+    .select("profitUsd")
+    .all();
   return partialCloses.reduce((sum, pc) => sum + (pc.profitUsd ?? 0), 0);
 }
 
 async function calculateTotalProfitPercent(tradeId: string): Promise<number> {
-  const trade = await prisma.trade.findUnique({
-    where: { id: tradeId },
-    include: { partialCloses: true },
-  });
+  const trade = await db.orm.public.Trade
+    .where({ id: tradeId })
+    .include("partialCloses")
+    .first();
 
   if (!trade || trade.partialCloses.length === 0) {
     return 0;

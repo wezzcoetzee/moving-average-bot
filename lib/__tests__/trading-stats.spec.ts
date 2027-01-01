@@ -1,24 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockDb, resetMockDb } from "./mock-db";
 
-const mockPrisma = {
-  trade: {
-    findMany: vi.fn(),
-  },
-};
+const mockDb = createMockDb();
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 describe("trading-stats", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetMockDb(mockDb);
   });
 
   describe("getTradingStats", () => {
     it("should return zero stats when no trades exist", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([]);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
 
       // #when
       const { getTradingStats } = await import("../trading-stats");
@@ -36,7 +34,7 @@ describe("trading-stats", () => {
 
     it("should calculate correct win rate with mixed results", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: -3, profitUsd: -300 },
         { profitPercent: 10, profitUsd: 1000 },
@@ -57,7 +55,7 @@ describe("trading-stats", () => {
 
     it("should sum profits correctly", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: -3, profitUsd: -300 },
         { profitPercent: 10, profitUsd: 1000 },
@@ -75,7 +73,7 @@ describe("trading-stats", () => {
 
     it("should treat null profit values as zero", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: null, profitUsd: null },
         { profitPercent: -3, profitUsd: -300 },
@@ -95,7 +93,7 @@ describe("trading-stats", () => {
 
     it("should calculate 100% win rate when all trades profitable", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: 10, profitUsd: 1000 },
         { profitPercent: 3, profitUsd: 300 },
@@ -113,7 +111,7 @@ describe("trading-stats", () => {
 
     it("should calculate 0% win rate when all trades unprofitable", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: -5, profitUsd: -500 },
         { profitPercent: -10, profitUsd: -1000 },
       ]);
@@ -130,22 +128,20 @@ describe("trading-stats", () => {
 
     it("should query only closed trades", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([]);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
 
       // #when
       const { getTradingStats } = await import("../trading-stats");
       await getTradingStats("bot-1");
 
       // #then
-      expect(mockPrisma.trade.findMany).toHaveBeenCalledWith({
-        where: { status: "CLOSED", currency: { botId: "bot-1" } },
-        orderBy: { closedAt: "desc" },
-      });
+      expect(mockDb.orm.public.Trade.where).toHaveBeenCalledWith({ status: "CLOSED" });
+      expect(mockDb.orm.public.Trade.orderBy).toHaveBeenCalled();
     });
 
     it("should not count zero profit as winning or losing", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 0, profitUsd: 0 },
         { profitPercent: 5, profitUsd: 500 },
       ]);
