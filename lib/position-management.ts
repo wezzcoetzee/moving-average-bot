@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 import {
   getCurrentPrice,
   closePosition,
@@ -48,29 +48,24 @@ export async function closeExistingPosition(
       : 0;
     const profitPercent = marginUsed > 0 ? (profitUsd / marginUsed) * 100 : 0;
 
-    await prisma.partialClose.create({
-      data: {
-        tradeId: openTrade.id,
-        quantity: remainingQty,
-        exitPrice,
-        profitPercent,
-        profitUsd,
-      },
+    await db.orm.public.PartialClose.create({
+      tradeId: openTrade.id,
+      quantity: remainingQty,
+      exitPrice,
+      profitPercent,
+      profitUsd,
     });
 
     const { totalProfitUsd, totalProfitPercent } = await getAggregatedPnLForTrade(openTrade.id);
 
-    await prisma.trade.update({
-      where: { id: openTrade.id },
-      data: {
-        status: "CLOSED",
-        remainingQuantity: 0,
-        exitPrice,
-        profitPercent: totalProfitPercent,
-        profitUsd: totalProfitUsd,
-        closingBalance: currentBalance,
-        closedAt: new Date(),
-      },
+    await db.orm.public.Trade.where({ id: openTrade.id }).updateFirst({
+      status: "CLOSED",
+      remainingQuantity: 0,
+      exitPrice,
+      profitPercent: totalProfitPercent,
+      profitUsd: totalProfitUsd,
+      closingBalance: currentBalance,
+      closedAt: new Date(),
     });
   }
 

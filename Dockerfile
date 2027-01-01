@@ -16,7 +16,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Generate Prisma client and build Next.js
+# Build Next.js
 ARG NEXT_PUBLIC_HYPERLIQUID_TESTNET
 ENV NEXT_PUBLIC_HYPERLIQUID_TESTNET=$NEXT_PUBLIC_HYPERLIQUID_TESTNET
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -40,9 +40,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
-# Copy Prisma schema and generated client
+# Copy Prisma schema, contract, and migrations
 COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/generated ./generated
+COPY --from=builder /app/migrations ./migrations
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
 USER nextjs
 

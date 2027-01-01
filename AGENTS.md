@@ -8,7 +8,7 @@ See [CLAUDE.md](CLAUDE.md) for project-level instructions.
 
 - **Scope**: All application code — API routes, lib modules, components, hooks, database schema
 - **Boundaries**: Never modify encryption logic without explicit approval. Never commit `.env` or private keys.
-- **Conventions**: Import prisma from `@/lib/db`. Import credentials via `getCredentialsFromBot()`. All queries scoped by `botId`.
+- **Conventions**: Import `db` from `@/lib/db`. Import credentials via `getCredentialsFromBot()`. All queries scoped by `botId`.
 
 ### Trading / Crypto Agent
 

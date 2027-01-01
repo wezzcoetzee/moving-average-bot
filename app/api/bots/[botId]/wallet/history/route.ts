@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { error as logError } from "@/lib/logger";
 
 export async function GET(
@@ -16,13 +16,12 @@ export async function GET(
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - resolvedDays);
 
-        return prisma.walletSnapshot.findMany({
-          where: {
-            botId: resolvedBotId,
-            timestamp: { gte: startDate },
-          },
-          orderBy: { timestamp: "asc" },
-        });
+        return db.orm.public.WalletSnapshot
+          .where({ botId: resolvedBotId })
+          .where((ws) => ws.timestamp.gte(startDate))
+          .orderBy((ws) => ws.timestamp.asc())
+          .all()
+          .toArray();
       },
       ["wallet-history", botId],
       { revalidate: 3600, tags: ["wallet-history"] }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { getCurrentPrice } from "@/lib/hyperliquid";
 import { error as logError } from "@/lib/logger";
 
@@ -10,19 +10,13 @@ export async function GET(
   try {
     const { botId } = await params;
 
-    const trades = await prisma.trade.findMany({
-      where: {
-        status: "OPEN",
-        currency: { botId },
-      },
-      include: {
-        currency: true,
-        partialCloses: {
-          orderBy: { closedAt: "asc" },
-        },
-      },
-      orderBy: { openedAt: "desc" },
-    });
+    const trades = await db.orm.public.Trade
+      .where({ status: "OPEN" })
+      .where((t) => t.currency.some({ botId }))
+      .include("currency")
+      .include("partialCloses", (pc) => pc.orderBy((p) => p.closedAt.asc()))
+      .orderBy((t) => t.openedAt.desc())
+      .all();
 
     if (trades.length === 0) {
       return NextResponse.json([]);

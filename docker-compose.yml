@@ -46,8 +46,7 @@ services:
         condition: service_healthy
     command: >
       sh -c "bun install --frozen-lockfile &&
-      bunx prisma generate &&
-      bunx prisma db push &&
+      bunx prisma db migrate &&
       bun run dev --hostname 0.0.0.0 --port 3002"
     healthcheck:
       test:

@@ -1,18 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockDb, resetMockDb } from "./mock-db";
 
-const mockPrisma = {
-  partialClose: {
-    findMany: vi.fn(),
-  },
-};
+const mockDb = createMockDb();
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 describe("pnl-utils", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetMockDb(mockDb);
   });
 
   describe("aggregatePnL", () => {
@@ -141,7 +139,7 @@ describe("pnl-utils", () => {
     it("should fetch partial closes and aggregate", async () => {
       // #given
       const tradeId = "trade-123";
-      mockPrisma.partialClose.findMany.mockResolvedValue([
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([
         { quantity: 0.1, profitPercent: 10, profitUsd: 100 },
         { quantity: 0.1, profitPercent: 20, profitUsd: 200 },
       ]);
@@ -151,17 +149,19 @@ describe("pnl-utils", () => {
       const result = await getAggregatedPnLForTrade(tradeId);
 
       // #then
-      expect(mockPrisma.partialClose.findMany).toHaveBeenCalledWith({
-        where: { tradeId },
-        select: { quantity: true, profitPercent: true, profitUsd: true },
-      });
+      expect(mockDb.orm.public.PartialClose.where).toHaveBeenCalledWith({ tradeId });
+      expect(mockDb.orm.public.PartialClose.select).toHaveBeenCalledWith(
+        "quantity",
+        "profitPercent",
+        "profitUsd"
+      );
       expect(result.totalProfitUsd).toBe(300);
       expect(result.totalProfitPercent).toBe(15);
     });
 
     it("should return zeros when no partial closes exist", async () => {
       // #given
-      mockPrisma.partialClose.findMany.mockResolvedValue([]);
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([]);
 
       // #when
       const { getAggregatedPnLForTrade } = await import("../pnl-utils");

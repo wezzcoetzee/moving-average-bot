@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { clearLogBuffer } from "../logger";
+import { createMockDb, resetMockDb } from "./mock-db";
 
 const mockGetCurrentPrice = vi.fn();
 const mockGetHistoricalPrices = vi.fn();
@@ -32,36 +33,10 @@ vi.mock("../hyperliquid", () => ({
 }));
 
 
-const mockPrisma = {
-  currency: {
-    findMany: vi.fn(),
-  },
-  trade: {
-    findFirst: vi.fn(),
-    findUnique: vi.fn(),
-    findMany: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-  },
-  bot: {
-    findUnique: vi.fn(),
-    update: vi.fn(),
-  },
-  walletSnapshot: {
-    create: vi.fn(),
-  },
-  positionSnapshot: {
-    create: vi.fn(),
-    createMany: vi.fn(),
-  },
-  partialClose: {
-    create: vi.fn(),
-    findMany: vi.fn(),
-  },
-};
+const mockDb = createMockDb();
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  db: mockDb,
 }));
 
 describe("trading-bot", () => {
@@ -80,6 +55,7 @@ describe("trading-bot", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetMockDb(mockDb);
     clearLogBuffer();
 
     mockGetCredentialsFromBot.mockReturnValue(testCredentials);
@@ -96,7 +72,7 @@ describe("trading-bot", () => {
   describe("runTradingBot", () => {
     it("should return error when bot is not found", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(null);
+      mockDb.orm.public.Bot.first.mockResolvedValue(null);
 
       // #when
       const { runTradingBot } = await import("../trading-bot");
@@ -109,7 +85,7 @@ describe("trading-bot", () => {
 
     it("should return error when wallet is not configured", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
       mockIsWalletConfigured.mockReturnValue(false);
 
       // #when
@@ -123,7 +99,7 @@ describe("trading-bot", () => {
 
     it("should return error when bot is disabled", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue({
+      mockDb.orm.public.Bot.first.mockResolvedValue({
         ...mockBot,
         isEnabled: false,
       });
@@ -139,8 +115,8 @@ describe("trading-bot", () => {
 
     it("should return success when no active currencies", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([]);
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([]);
 
       // #when
       const { runTradingBot } = await import("../trading-bot");
@@ -153,8 +129,8 @@ describe("trading-bot", () => {
 
     it("should process currencies and open long position when price > MA", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -167,17 +143,17 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.create.mockResolvedValue({
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.create.mockResolvedValue({
         id: "trade-123",
         type: "LONG",
         entryPrice: 52000,
         leverage: 2,
       });
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       const historicalPrices = Array(48).fill(50000);
       historicalPrices.push(52000);
@@ -206,8 +182,8 @@ describe("trading-bot", () => {
 
     it("should process currencies and open short position when price < MA", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -220,17 +196,17 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.create.mockResolvedValue({
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.create.mockResolvedValue({
         id: "trade-123",
         type: "SHORT",
         entryPrice: 48000,
         leverage: 1.5,
       });
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       const historicalPrices = Array(48).fill(50000);
       historicalPrices.push(48000);
@@ -258,8 +234,8 @@ describe("trading-bot", () => {
 
     it("should skip initial entry when price is more than 5% from moving average", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -272,11 +248,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       // Price is 10% above MA — should be rejected
       const historicalPrices = Array(48).fill(50000);
@@ -300,8 +276,8 @@ describe("trading-bot", () => {
 
     it("should allow initial entry when price is within 5% of moving average", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -314,17 +290,17 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.create.mockResolvedValue({
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.create.mockResolvedValue({
         id: "trade-123",
         type: "LONG",
         entryPrice: 51000,
         leverage: 2,
       });
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       // Price is 2% above MA — should be allowed
       const historicalPrices = Array(48).fill(50000);
@@ -347,8 +323,8 @@ describe("trading-bot", () => {
 
     it("should skip when already in correct position", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -361,11 +337,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       const historicalPrices = Array(48).fill(50000);
       historicalPrices.push(52000);
@@ -395,8 +371,8 @@ describe("trading-bot", () => {
 
     it("should close and reverse position when signal changes", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -409,31 +385,32 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue({
-        id: "old-trade",
-        entryPrice: 51000,
-        walletBalance: 9500,
-        quantity: 0.1,
-        remainingQuantity: 0.1,
-        leverage: 2,
-      });
-      mockPrisma.trade.findUnique.mockResolvedValue({
-        id: "old-trade",
-        atrStopOrderId: null,
-      });
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.update.mockResolvedValue({});
-      mockPrisma.trade.create.mockResolvedValue({
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first
+        .mockResolvedValueOnce({
+          id: "old-trade",
+          entryPrice: 51000,
+          walletBalance: 9500,
+          quantity: 0.1,
+          remainingQuantity: 0.1,
+          leverage: 2,
+        })
+        .mockResolvedValueOnce({
+          id: "old-trade",
+          atrStopOrderId: null,
+        });
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.updateFirst.mockResolvedValue({});
+      mockDb.orm.public.Trade.create.mockResolvedValue({
         id: "new-trade",
         type: "SHORT",
         entryPrice: 48000,
         leverage: 1.5,
       });
-      mockPrisma.partialClose.create.mockResolvedValue({});
-      mockPrisma.partialClose.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.PartialClose.create.mockResolvedValue({});
+      mockDb.orm.public.PartialClose.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(48000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -466,8 +443,8 @@ describe("trading-bot", () => {
 
     it("should handle insufficient historical data", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -480,10 +457,10 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(50000);
       mockGetHistoricalPrices.mockResolvedValue(Array(30).fill(50000));
@@ -500,8 +477,8 @@ describe("trading-bot", () => {
 
     it("should handle zero margin allocation", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -514,11 +491,11 @@ describe("trading-bot", () => {
           marginAllocation: 0,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(52000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -537,8 +514,8 @@ describe("trading-bot", () => {
 
     it("should cap position size at wallet balance", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -551,12 +528,12 @@ describe("trading-bot", () => {
           marginAllocation: 50000,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123" });
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123" });
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetWalletBalance.mockResolvedValue(10000);
       mockGetCurrentPrice.mockResolvedValue(52000);
@@ -579,8 +556,8 @@ describe("trading-bot", () => {
 
     it("should handle open position failure", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -593,11 +570,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(52000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -622,7 +599,7 @@ describe("trading-bot", () => {
   describe("getTradingStats", () => {
     it("should calculate correct stats with no trades", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([]);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
 
       // #when
       const { getTradingStats } = await import("../trading-bot");
@@ -639,7 +616,7 @@ describe("trading-bot", () => {
 
     it("should calculate correct stats with mixed trades", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: -3, profitUsd: -300 },
         { profitPercent: 10, profitUsd: 1000 },
@@ -663,7 +640,7 @@ describe("trading-bot", () => {
 
     it("should handle null profit values", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: null, profitUsd: null },
         { profitPercent: -3, profitUsd: -300 },
@@ -683,7 +660,7 @@ describe("trading-bot", () => {
 
     it("should calculate 100% win rate when all trades profitable", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: 5, profitUsd: 500 },
         { profitPercent: 3, profitUsd: 300 },
         { profitPercent: 8, profitUsd: 800 },
@@ -699,7 +676,7 @@ describe("trading-bot", () => {
 
     it("should calculate 0% win rate when all trades unprofitable", async () => {
       // #given
-      mockPrisma.trade.findMany.mockResolvedValue([
+      mockDb.orm.public.Trade.all.mockResolvedValue([
         { profitPercent: -5, profitUsd: -500 },
         { profitPercent: -3, profitUsd: -300 },
         { profitPercent: -8, profitUsd: -800 },
@@ -717,8 +694,8 @@ describe("trading-bot", () => {
   describe("position direction detection", () => {
     it("should correctly identify LONG position from positive szi", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -731,11 +708,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(48000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -747,7 +724,7 @@ describe("trading-bot", () => {
       });
       mockClosePosition.mockResolvedValue({ success: true });
       mockOpenPosition.mockResolvedValue({ success: true });
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123" });
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123" });
 
       // #when
       const { runTradingBot } = await import("../trading-bot");
@@ -764,8 +741,8 @@ describe("trading-bot", () => {
 
     it("should correctly identify SHORT position from negative szi", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -778,11 +755,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       const historicalPrices = Array(48).fill(50000);
       historicalPrices.push(52000);
@@ -797,7 +774,7 @@ describe("trading-bot", () => {
       });
       mockClosePosition.mockResolvedValue({ success: true });
       mockOpenPosition.mockResolvedValue({ success: true });
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123" });
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123" });
 
       // #when
       const { runTradingBot } = await import("../trading-bot");
@@ -814,8 +791,8 @@ describe("trading-bot", () => {
 
     it("should treat zero szi as no position", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -828,12 +805,12 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123" });
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123" });
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(52000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -858,8 +835,8 @@ describe("trading-bot", () => {
   describe("orphan position reconciliation", () => {
     it("should close on-exchange position when trade.create fails after openPosition succeeds", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -872,18 +849,18 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(52000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
       mockCalculateSMA.mockReturnValue(50000);
       mockGetPosition.mockResolvedValue(null);
       mockOpenPosition.mockResolvedValue({ success: true, txId: "tx-orphan" });
-      mockPrisma.trade.create.mockRejectedValue(new Error("DB connection lost"));
+      mockDb.orm.public.Trade.create.mockRejectedValue(new Error("DB connection lost"));
       mockClosePosition.mockResolvedValue({ success: true });
 
       // #when
@@ -900,8 +877,8 @@ describe("trading-bot", () => {
   describe("close position failure handling", () => {
     it("should not open new position if close fails", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([
         {
           id: "btc-id",
           botId: "bot-1",
@@ -914,11 +891,11 @@ describe("trading-bot", () => {
           marginAllocation: 500,
         },
       ]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
 
       mockGetCurrentPrice.mockResolvedValue(48000);
       mockGetHistoricalPrices.mockResolvedValue(Array(50).fill(50000));
@@ -962,13 +939,13 @@ describe("trading-bot", () => {
     };
 
     beforeEach(() => {
-      mockPrisma.bot.findUnique.mockResolvedValue(mockBot);
-      mockPrisma.currency.findMany.mockResolvedValue([crossoverCurrency]);
-      mockPrisma.walletSnapshot.create.mockResolvedValue({});
-      mockPrisma.positionSnapshot.create.mockResolvedValue({});
-      mockPrisma.trade.findFirst.mockResolvedValue(null);
-      mockPrisma.trade.findMany.mockResolvedValue([]);
-      mockPrisma.bot.update.mockResolvedValue({});
+      mockDb.orm.public.Bot.first.mockResolvedValue(mockBot);
+      mockDb.orm.public.Currency.all.mockResolvedValue([crossoverCurrency]);
+      mockDb.orm.public.WalletSnapshot.create.mockResolvedValue({});
+      mockDb.orm.public.PositionSnapshot.createAndCount.mockResolvedValue({});
+      mockDb.orm.public.Trade.first.mockResolvedValue(null);
+      mockDb.orm.public.Trade.all.mockResolvedValue([]);
+      mockDb.orm.public.Bot.updateFirst.mockResolvedValue({});
       mockGetPosition.mockResolvedValue(null);
     });
 
@@ -981,7 +958,7 @@ describe("trading-bot", () => {
         const sum = p.reduce((a: number, b: number) => a + b, 0);
         return sum / p.length;
       });
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123", type: "LONG", entryPrice: 52000, leverage: 2 });
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123", type: "LONG", entryPrice: 52000, leverage: 2 });
       mockOpenPosition.mockResolvedValue({ success: true, txId: "tx-long" });
 
       // #when
@@ -1004,7 +981,7 @@ describe("trading-bot", () => {
         const sum = p.reduce((a: number, b: number) => a + b, 0);
         return sum / p.length;
       });
-      mockPrisma.trade.create.mockResolvedValue({ id: "trade-123", type: "SHORT", entryPrice: 48000, leverage: 1.5 });
+      mockDb.orm.public.Trade.create.mockResolvedValue({ id: "trade-123", type: "SHORT", entryPrice: 48000, leverage: 1.5 });
       mockOpenPosition.mockResolvedValue({ success: true, txId: "tx-short" });
 
       // #when

@@ -1,23 +1,27 @@
-import { Pool } from "pg";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client";
+import "temporal-polyfill/full/global";
+import postgres from "@prisma/orm-postgres/runtime";
+import { contractFromJson } from "@prisma/orm-postgres/static";
+import type { Contract } from "./prisma/contract";
+import contractJson from "./prisma/contract.json";
 
-const globalForPrisma = globalThis as unknown as {
-    prisma: PrismaClient | undefined;
+export const contract = contractFromJson<Contract>(contractJson);
+
+const createClient = () =>
+  postgres({
+    contract,
+    ...(process.env.DATABASE_URL ? { url: process.env.DATABASE_URL } : {}),
+  });
+
+type DbClient = ReturnType<typeof createClient>;
+
+const globalForDb = globalThis as unknown as {
+  db: DbClient | undefined;
 };
 
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-});
+export const db = globalForDb.db ?? createClient();
 
-const adapter = new PrismaPg(pool);
+if (process.env.TEST_MODE !== "true") {
+  globalForDb.db = db;
+}
 
-export const prisma =
-    globalForPrisma.prisma ??
-    new PrismaClient({
-        adapter,
-    });
-
-if (process.env.TEST_MODE !== "true") globalForPrisma.prisma = prisma;
-
-export default prisma;
+export default db;

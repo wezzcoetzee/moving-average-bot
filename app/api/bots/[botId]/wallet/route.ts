@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { getCredentialsFromBot, getUserState } from "@/lib/hyperliquid";
 import { error as logError } from "@/lib/logger";
 
@@ -10,7 +10,7 @@ export async function GET(
   try {
     const { botId } = await params;
 
-    const bot = await prisma.bot.findUnique({ where: { id: botId } });
+    const bot = await db.orm.public.Bot.first({ id: botId });
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });

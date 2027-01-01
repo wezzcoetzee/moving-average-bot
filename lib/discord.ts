@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { db } from "./db";
 import type { BotRunResult } from "./trading-types";
 import { error as logError } from "./logger";
 import { timeoutSignal } from "./http";
@@ -148,22 +148,24 @@ export async function sendDiscordTradingNotification(
   botName?: string
 ): Promise<boolean> {
   try {
-    const snapshots = await prisma.positionSnapshot.findMany({
-      where: { currency: { botId } },
-      orderBy: { timestamp: "desc" },
-      distinct: ["currencyId"],
-      include: { currency: { select: { symbol: true } } },
-    });
+    const snapshots = await db.orm.public.PositionSnapshot
+      .where((ps) => ps.currency.some({ botId }))
+      .orderBy([(ps) => ps.currencyId.asc(), (ps) => ps.timestamp.desc()])
+      .distinctOn("currencyId")
+      .include("currency", (c) => c.select("symbol"))
+      .all();
 
-    const positions: PositionSummary[] = snapshots.map((s) => ({
-      symbol: s.currency.symbol,
-      positionType: s.positionType as "LONG" | "SHORT" | null,
-      unrealizedPnlUsd: s.unrealizedPnlUsd,
-      unrealizedPnlPct: s.unrealizedPnlPct,
-      cumulativePnlUsd: s.cumulativePnlUsd,
-      currentPrice: s.currentPrice,
-      entryPrice: s.entryPrice,
-    }));
+    const positions: PositionSummary[] = snapshots
+      .filter((s): s is typeof s & { currency: NonNullable<typeof s.currency> } => s.currency !== null)
+      .map((s) => ({
+        symbol: s.currency.symbol,
+        positionType: s.positionType as "LONG" | "SHORT" | null,
+        unrealizedPnlUsd: s.unrealizedPnlUsd,
+        unrealizedPnlPct: s.unrealizedPnlPct,
+        cumulativePnlUsd: s.cumulativePnlUsd,
+        currentPrice: s.currentPrice,
+        entryPrice: s.entryPrice,
+      }));
 
     return sendDiscordWebhook(webhookUrl, buildDiscordMessage(botResult, walletBalance, positions, botName));
   } catch (err) {
