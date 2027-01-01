@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -78,7 +78,9 @@ export function EditCurrencyDialog({
   const [atrMultiplier, setAtrMultiplier] = useState<string>("2.5");
   const [atrClosePercent, setAtrClosePercent] = useState<string>("0.5");
 
-  useEffect(() => {
+  const [syncedCurrency, setSyncedCurrency] = useState<Currency | null>(null);
+  if (currency !== syncedCurrency) {
+    setSyncedCurrency(currency);
     if (currency) {
       setName(currency.name);
       setStrategy(currency.strategy);
@@ -98,7 +100,7 @@ export function EditCurrencyDialog({
       setAtrClosePercent(currency.atrClosePercent?.toString() ?? "0.5");
       setAtrExpanded(currency.atrTrailingEnabled ?? false);
     }
-  }, [currency]);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -38,6 +38,8 @@ describe("position-management", () => {
   };
 
   const longPosition = {
+    coin: "BTC",
+    leverage: { type: "cross", value: 1 },
     szi: "0.1",
     entryPx: "50000",
     positionValue: "5000",
@@ -45,6 +47,8 @@ describe("position-management", () => {
   };
 
   const shortPosition = {
+    coin: "BTC",
+    leverage: { type: "cross", value: 1 },
     szi: "-0.1",
     entryPx: "50000",
     positionValue: "5000",
