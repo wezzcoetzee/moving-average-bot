@@ -79,25 +79,27 @@ export function EditCurrencyDialog({
   const [atrClosePercent, setAtrClosePercent] = useState<string>("0.5");
 
   const [syncedCurrency, setSyncedCurrency] = useState<Currency | null>(null);
-  if (currency && currency !== syncedCurrency) {
+  if (currency !== syncedCurrency) {
     setSyncedCurrency(currency);
-    setName(currency.name);
-    setStrategy(currency.strategy);
-    if (currency.strategy === "SMA_CROSSOVER") {
-      setFastPeriod(currency.strategyConfig.fastPeriod?.toString() ?? "");
-      setSlowPeriod(currency.strategyConfig.slowPeriod?.toString() ?? "");
-    } else {
-      setMovingAverage(currency.strategyConfig.period?.toString() ?? "200");
-    }
-    setLongLeverage(currency.longLeverage.toString());
-    setShortLeverage(currency.shortLeverage.toString());
-    setMarginAllocation(currency.marginAllocation.toString());
+    if (currency) {
+      setName(currency.name);
+      setStrategy(currency.strategy);
+      if (currency.strategy === "SMA_CROSSOVER") {
+        setFastPeriod(currency.strategyConfig.fastPeriod?.toString() ?? "");
+        setSlowPeriod(currency.strategyConfig.slowPeriod?.toString() ?? "");
+      } else {
+        setMovingAverage(currency.strategyConfig.period?.toString() ?? "200");
+      }
+      setLongLeverage(currency.longLeverage.toString());
+      setShortLeverage(currency.shortLeverage.toString());
+      setMarginAllocation(currency.marginAllocation.toString());
 
-    setAtrTrailingEnabled(currency.atrTrailingEnabled ?? false);
-    setAtrPeriod(currency.atrPeriod?.toString() ?? "14");
-    setAtrMultiplier(currency.atrMultiplier?.toString() ?? "2.5");
-    setAtrClosePercent(currency.atrClosePercent?.toString() ?? "0.5");
-    setAtrExpanded(currency.atrTrailingEnabled ?? false);
+      setAtrTrailingEnabled(currency.atrTrailingEnabled ?? false);
+      setAtrPeriod(currency.atrPeriod?.toString() ?? "14");
+      setAtrMultiplier(currency.atrMultiplier?.toString() ?? "2.5");
+      setAtrClosePercent(currency.atrClosePercent?.toString() ?? "0.5");
+      setAtrExpanded(currency.atrTrailingEnabled ?? false);
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
