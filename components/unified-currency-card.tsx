@@ -56,41 +56,43 @@ export function UnifiedCurrencyCard({
     return ((displayPrice - yesterdayClose) / yesterdayClose) * 100;
   })();
 
-  const fetchPrice = async (isManualRefresh = false) => {
-    if (isManualRefresh) setRefreshing(true);
-    try {
-      const config = currency.strategyConfig as Record<string, number>;
-      const strategyParam = currency.strategy ?? "SINGLE_SMA";
-      const params = new URLSearchParams({ strategy: strategyParam });
-      if (strategyParam === "SMA_CROSSOVER") {
-        params.set("fastPeriod", String(config.fastPeriod));
-        params.set("slowPeriod", String(config.slowPeriod));
-      } else {
-        params.set("ma", String(config.period));
-      }
-      const res = await fetch(`/api/price/${currency.symbol}?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-
-        if (!livePrice && priceData && data.currentPrice !== priceData.currentPrice) {
-          setPrevPrice(priceData.currentPrice);
-          if (data.currentPrice > priceData.currentPrice) {
-            setPriceFlash("up");
-          } else {
-            setPriceFlash("down");
-          }
-          setTimeout(() => setPriceFlash(null), 1000);
-        }
-
-        setPriceData(data);
-        setLastUpdated(new Date());
-      }
-    } catch {
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  const loadPrice = async (): Promise<PriceData | null> => {
+    const config = currency.strategyConfig as Record<string, number>;
+    const strategyParam = currency.strategy ?? "SINGLE_SMA";
+    const params = new URLSearchParams({ strategy: strategyParam });
+    if (strategyParam === "SMA_CROSSOVER") {
+      params.set("fastPeriod", String(config.fastPeriod));
+      params.set("slowPeriod", String(config.slowPeriod));
+    } else {
+      params.set("ma", String(config.period));
     }
+    const res = await fetch(`/api/price/${currency.symbol}?${params.toString()}`);
+    return res.ok ? await res.json() : null;
   };
+
+  const applyPrice = (data: PriceData | null) => {
+    if (data) {
+      if (!livePrice && priceData && data.currentPrice !== priceData.currentPrice) {
+        setPrevPrice(priceData.currentPrice);
+        if (data.currentPrice > priceData.currentPrice) {
+          setPriceFlash("up");
+        } else {
+          setPriceFlash("down");
+        }
+        setTimeout(() => setPriceFlash(null), 1000);
+      }
+
+      setPriceData(data);
+      setLastUpdated(new Date());
+    }
+    setLoading(false);
+    setRefreshing(false);
+  };
+
+  const fetchPrice = () =>
+    loadPrice()
+      .catch(() => null)
+      .then(applyPrice);
 
   useEffect(() => {
     if (livePrice !== undefined) {
@@ -111,13 +113,15 @@ export function UnifiedCurrencyCard({
     }
   }, [livePrice]);
 
+  const strategyKey = JSON.stringify(currency.strategyConfig);
+
   const pollPrice = useCallback(() => {
     fetchPrice();
-  }, [currency.symbol, JSON.stringify(currency.strategyConfig)]);
+  }, [currency.symbol, strategyKey]);
 
   useEffect(() => {
     fetchPrice();
-  }, [currency.symbol, JSON.stringify(currency.strategyConfig)]);
+  }, [currency.symbol, strategyKey]);
 
   useVisibilityPolling({
     onPoll: pollPrice,
@@ -125,7 +129,8 @@ export function UnifiedCurrencyCard({
   });
 
   const handleManualRefresh = () => {
-    fetchPrice(true);
+    setRefreshing(true);
+    fetchPrice();
   };
 
   const handleClosePosition = async (percentage: ClosePercentage) => {

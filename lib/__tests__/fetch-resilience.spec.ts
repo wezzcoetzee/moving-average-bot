@@ -110,7 +110,6 @@ describe("Fetch Resilience - Issue #29, #30, #31", () => {
       // Simulate 502 Bad Gateway with HTML response
       const htmlResponse = new Response("<html>502 Bad Gateway</html>", {
         status: 502,
-        ok: false,
       });
       mockFetch.mockResolvedValue(htmlResponse);
 

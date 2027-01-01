@@ -47,6 +47,8 @@ describe("useDashboard", () => {
     maxLeverage: 5,
     lastRunAt: "2024-01-15T12:00:00Z",
     createdAt: "2024-01-01T00:00:00Z",
+    discordWebhookUrl: null,
+    discordNotifyOnRun: true,
   };
 
   const mockTrades: Trade[] = [
